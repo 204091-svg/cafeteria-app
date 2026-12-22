@@ -53,6 +53,8 @@
   .tag{font-size:11px;border-radius:6px;padding:2px 7px;margin-inline-start:6px;font-weight:700}
   .tag.p{background:#3b2f0b;color:#fcd34d}
   .tag.a{background:#0d2a18;color:#86efac}
+  .ics{background:transparent;border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+  .ics:hover{border-color:var(--acc);color:var(--acc)}
 </style>
 </head>
 <body>
@@ -116,6 +118,17 @@ const errEl = document.getElementById("err");
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function pad(n){ return String(n).padStart(2,"0"); }
 function dayKey(d){ return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()); }
+function icsStamp(d){ return d.getUTCFullYear() + pad(d.getUTCMonth()+1) + pad(d.getUTCDate()) + "T" + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + "00Z"; }
+function makeIcs(r){
+  const start = new Date(r.slot);
+  const end = new Date(start.getTime() + 30*60000);
+  const title = r.service ? ("ميعاد - " + r.service) : "ميعاد";
+  const desc = [r.name, r.phone, r.note].filter(Boolean).join(" | ");
+  return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Team Appointments//AR//","CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT","UID:" + r.id,"DTSTAMP:" + icsStamp(new Date()),
+    "DTSTART:" + icsStamp(start),"DTEND:" + icsStamp(end),
+    "SUMMARY:" + title,"DESCRIPTION:" + desc,"END:VEVENT","END:VCALENDAR"].join("\r\n");
+}
 
 document.getElementById("enter").addEventListener("click", async () => {
   pass = document.getElementById("pass").value.trim();
@@ -153,7 +166,7 @@ function itemHtml(r){
     '<div><div class="who">' + esc(r.name || "بدون اسم") + tag + '</div>' +
     '<div class="meta">' + esc(r.phone) + '</div>' +
     (bits ? '<div class="meta">' + esc(bits) + '</div>' : '') + '</div>' +
-    '<div class="acts" style="margin-inline-start:auto">' + acts + '</div></div>';
+    '<div class="acts" style="margin-inline-start:auto"><button class="ics" data-ics="' + r.id + '">أضف لتقويمك</button>' + acts + '</div></div>';
 }
 
 function renderPending(){
@@ -222,6 +235,18 @@ document.addEventListener("click", async (e) => {
     ["cal","pend","nums"].forEach(v => {
       document.getElementById("v-" + v).style.display = (v === tab.dataset.tab) ? "block" : "none";
     });
+    return;
+  }
+
+  const icsBtn = e.target.closest("button[data-ics]");
+  if (icsBtn){
+    const r = rows.find(x => x.id === icsBtn.dataset.ics);
+    if (!r || !r.slot) return;
+    const blob = new Blob([makeIcs(r)], {type:"text/calendar;charset=utf-8"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "appointment-" + r.id.slice(0,8) + ".ics";
+    document.body.appendChild(a); a.click(); a.remove();
     return;
   }
 
