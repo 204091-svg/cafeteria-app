@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cafeteria Order System</title>
+<style>
+/* ===== Shared look, carried over from the original single-file app ===== */
+:root { --ink:#2b2b2b; --muted:#7a7a7a; --line:#e2ded8; --accent:#2f6f5e; --bg:#faf8f5; --soft:#f2eee8; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       line-height:1.5; -webkit-text-size-adjust:100%; }
+.wrap { max-width:640px; margin:0 auto; padding:28px 20px 64px; }
+h1 { font-family:Georgia,"Times New Roman",serif; font-weight:400; font-size:30px; margin:0 0 6px; }
+.sub { color:var(--muted); font-size:13px; margin-bottom:22px; }
+h2 { font-family:Georgia,"Times New Roman",serif; font-weight:400; font-size:19px; margin:30px 0 12px; }
+h2 .count { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+            font-size:13px; color:var(--muted); margin-left:6px; }
+label { display:block; font-size:13px; color:var(--muted); margin:14px 0 6px; }
+input { width:100%; padding:12px 14px; font-size:16px; border:1px solid var(--line);
+        border-radius:8px; background:#fff; color:var(--ink); font-family:inherit; }
+input:focus { outline:2px solid #cfdcd7; outline-offset:1px; }
+input.sm { padding:9px 10px; font-size:15px; border-radius:7px; }
+.row { display:flex; gap:12px; }
+.row > div { flex:1; }
+button { font-size:16px; border-radius:8px; border:1px solid var(--ink);
+         background:var(--ink); color:#fff; padding:12px 20px; cursor:pointer; font-family:inherit; }
+button.ghost { background:transparent; color:var(--ink); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:.45; cursor:default; }
+button.small { font-size:13px; padding:8px 12px; border-radius:7px; }
+button.link { background:none; border:none; color:var(--accent); font-size:13px; padding:6px 4px; cursor:pointer; }
+button.danger { border-color:#b3261e; color:#b3261e; background:transparent; }
+.actions { margin-top:18px; display:flex; gap:10px; flex-wrap:wrap; }
+
+/* date bar */
+.datebar { display:flex; align-items:center; gap:10px; }
+.datebar .nav { width:46px; height:46px; flex:0 0 46px; padding:0; border-radius:12px;
+                background:#fff; color:var(--ink); border:1px solid var(--line); font-size:20px; line-height:1; }
+.datebox { flex:1; text-align:center; min-width:0; }
+.datemain { font-family:Georgia,"Times New Roman",serif; font-size:19px; line-height:1.3; }
+.datehint { font-size:12px; color:var(--muted); }
+.datefoot { display:flex; justify-content:center; align-items:center; gap:8px; margin:10px 0 4px; }
+input.datepick { width:auto; padding:8px 10px; font-size:13px; border-radius:7px; color:var(--muted); }
+
+/* status banners */
+.banner { border:1px solid var(--line); background:var(--soft); border-radius:10px;
+          padding:12px 14px; font-size:13px; color:var(--ink); margin:18px 0 0; }
+.banner strong { font-weight:600; }
+.flash { display:none; }
+.flash.show { display:block; margin-top:14px; padding:12px 14px; border-radius:10px;
+              background:#eaf1ee; border:1px solid #cfdcd7; color:#224f43; font-size:13px; }
+
+/* order + day cards */
+.cards { display:flex; flex-direction:column; gap:10px; }
+.card { border:1px solid var(--line); background:#fff; border-radius:10px; padding:14px; }
+.card.pick { cursor:pointer; }
+.card.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+.card .top { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+.card .who { font-weight:600; }
+.card .meta { color:var(--muted); font-size:12px; }
+.card .amt { color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
+.card .cardacts { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.tag { display:inline-block; font-size:11px; letter-spacing:.02em; text-transform:uppercase;
+       padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+.tag.closed { background:var(--soft); }
+.tag.open { color:#224f43; border-color:#cfdcd7; background:#eaf1ee; }
+
+/* items */
+ul.items { list-style:none; padding:0; margin:0; }
+ul.items li { display:flex; justify-content:space-between; gap:12px; align-items:center;
+              padding:12px 0; border-bottom:1px solid var(--line); }
+ul.items .name { font-weight:600; }
+ul.items .calc { color:var(--muted); font-size:13px; }
+ul.items .amount { color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+ul.items .x { border:1px solid var(--line); background:#fff; color:var(--muted); width:32px; height:32px;
+              flex:0 0 32px; padding:0; border-radius:8px; font-size:16px; line-height:1; }
+.empty { color:var(--muted); font-size:14px; padding:10px 0; }
+
+/* bill */
+.bill { margin-top:8px; }
+.bill .line { display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--line); }
+.bill .line.total { border-bottom:none; padding-top:18px; font-size:20px; }
+.bill .line.total span:last-child { color:var(--accent); font-variant-numeric:tabular-nums; }
+.note { color:var(--muted); font-size:12px; margin-top:6px; }
+.error { color:#b3261e; font-size:13px; margin-top:10px; min-height:18px; }
+.hide { display:none !important; }
+
+/* days list */
+.hist { margin-top:8px; }
+.hist .row2 { display:flex; justify-content:space-between; align-items:center; gap:12px;
+              padding:12px 0; border-bottom:1px solid var(--line); font-size:14px; cursor:pointer; }
+.hist .row2.sel .when b { color:var(--accent); }
+.hist .row2 .when { font-size:14px; }
+.hist .row2 .when span { display:block; color:var(--muted); font-size:12px; }
+.hist .row2 .amt { color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+/* admin */
+.dayblock { border:1px solid var(--line); background:#fff; border-radius:10px; padding:14px; margin-bottom:12px; }
+.dayhead { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+.dayname { font-family:Georgia,"Times New Roman",serif; font-size:17px; }
+.daymeta { color:var(--muted); font-size:12px; }
+.daytotal { color:var(--accent); font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+.dayacts { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.ordercard { border:1px solid var(--line); border-radius:10px; padding:12px; margin-top:12px; background:var(--bg); }
+.ordercard .ordhead { display:flex; justify-content:space-between; gap:10px; align-items:center; }
+.ordercard .ordhead .lab { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+.itemrow { display:grid; grid-template-columns:minmax(0,1fr) 84px 62px 34px; gap:8px; align-items:center; margin-top:8px; }
+.itemrow .x { width:34px; height:34px; padding:0; border:1px solid var(--line); background:#fff;
+              color:var(--muted); border-radius:8px; font-size:16px; line-height:1; }
+.itemcalc { font-size:12px; color:var(--muted); margin-top:4px; }
+.ordtotals { font-size:13px; color:var(--ink); margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.ordtotals .trow { display:flex; justify-content:space-between; gap:12px; padding:2px 0; }
+.ordtotals .trow span:last-child { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ordtotals .trow.due { padding-top:6px; }
+.ordtotals .trow.due span:last-child { color:var(--accent); font-weight:600; }
+.ordtotals span { color:var(--muted); }
+.ordtotals b { color:var(--accent); font-variant-numeric:tabular-nums; }
+@media (max-width:420px) {
+  .itemrow { grid-template-columns:minmax(0,1fr) 68px 34px; row-gap:6px; }
+  .itemrow .n { grid-column:1 / -1; }
+  .itemrow .p { grid-column:1; }
+  .itemrow .q { grid-column:2; }
+  .itemrow .x { grid-column:3; grid-row:2; height:34px; }
+}
+.gatewrap { max-width:380px; }
+
+#closeDayWrap { margin-top:34px; border-top:1px solid var(--line); padding-top:6px; }
+#closeDayWrap .actions { margin-top:10px; }
+
+/* admin top bar */
+.adminbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:4px; }
+.adminbar-acts { display:flex; gap:4px; }
+a { color:var(--accent); }
+
+</style>
+<link rel="manifest" href="data:application/manifest+json;charset=utf-8,{%22name%22:%20%22Cafeteria%20Order%20System%22,%20%22short_name%22:%20%22Cafeteria%22,%20%22start_url%22:%20%22.%22,%20%22display%22:%20%22standalone%22,%20%22background_color%22:%20%22%23faf8f5%22,%20%22theme_color%22:%20%22%232f6f5e%22,%20%22icons%22:%20[{%22src%22:%20%22data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAIAAAB7GkOtAAAJWElEQVR4nO3d0XHbOBRAUWRH/UQVRSVYpagFdeSS9sOeTPKXCbULPt9zKoAJ8F3RHtHfvr/9WAD0/LN7AQDsIQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABB12b0AXun98dy9BL6+6/22ewm8xrfvbz92r4GjzH22UILpBGA2o5/tZGAufwMYzPTnDJzDuQRgKncd5+E0DiUAI7nfOBtnciIBmMedxjk5meMIwDDuMc7M+ZxFACZxd3F+TukgAjCG+4opnNUpBAAgSgBm8JGKWZzYEQQAIEoAAKIEYABP00zk3J6fAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABEXXYvgLO43m+7l8Cfen88dy+Br8ATAGuZ/tPYL15CADBNRrJrHCcAdebIXPaOgwQgzQSZzg5yhAAARAkAQJQAAEQJAECUAKT5PtF0dpAjBKDOBJnL3nGQAGCOjGTXOE4AWMs0mcZ+8RJeBscnMwVqPAEARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBA1GX3AjiL6/22ewn8qffHc/cS+Ao8AbCW6T+N/eIlBADTZCS7xnECUGeOzGXvOEgA0kyQ6ewgRwgAQJQAAEQJAECUAABECUCa7xNNZwc5QgDqTJC57B0HCQDmyEh2jeMEgLVMk2nsFy/hZXB8MlOgxhMAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARF12L4CzuN5vu5cwz/vjuXsJ8Pc8AbCW6f+3XDdGEwBMsUNcPeYSgDrz6zjXkKEEIM3kehVXkokEACBKAACiBAAgSgAAogQgzfeYXsWVZCIBqDO5jnMNGUoAML8OcfWYSwBYyxT7W64bo3kZHJ/MMqjxBAAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRl90L4Cyu99vuJfCn3h/P3UvgK/AEwFqm/zT2i5cQAEyTkewaxwlAnTkyl73jIAFIM0Gms4McIQAAUQIAECUAAFECABAlAGm+TzSdHeQIAagzQeaydxwkAJgjI9k1jhMA1jJNprFfvISXwfHJTIEaTwAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQddm9AM7ier/tXsIe74/n7iXAHp4AWCs8/Vf7ZydOADABXQGiBKDO7PvgOhAkAGmm3q9cDWoEACBKAACiBAAgSgAAogQgzXegfuVqUCMAdabeB9eBIAHA7HMFiBIA1mpPwPLPTpyXwfHJHIQaTwAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAEOV10Pzmer/tXgL/Le/95icB4JPRH/Gx0TLA8isgPpj+NXacJQAss6DKviMAdaZAmd2PEwCAKAFI8wEQZ6BMAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKANL8WyicgTIBAIgSgDofAMvsfpwAYApE2XcEgLXMgh47zlrrsnsBnMXHRPD/ob48o5+fBIDfmA7Q4VdAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECMIB/1M5Ezu35CQBAlAAARAnADJ6mmcWJHUEAAKIEYAwfqZjCWZ1CACZxX3F+TukgAjCMu4szcz5nEYB53GOck5M5jgCM5E7jbJzJiQRgKvcb5+E0DiUAg7nrOAPncK5v399+7F4DR70/nruXQJHRP50AfClKwP/A3P8yBAAgyt8AAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAg6l/4nQYWTzfo/gAAAABJRU5ErkJggg==%22,%20%22sizes%22:%20%22512x512%22,%20%22type%22:%20%22image/png%22,%20%22purpose%22:%20%22any%22}]}">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAIAAAB7GkOtAAAJWElEQVR4nO3d0XHbOBRAUWRH/UQVRSVYpagFdeSS9sOeTPKXCbULPt9zKoAJ8F3RHtHfvr/9WAD0/LN7AQDsIQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABB12b0AXun98dy9BL6+6/22ewm8xrfvbz92r4GjzH22UILpBGA2o5/tZGAufwMYzPTnDJzDuQRgKncd5+E0DiUAI7nfOBtnciIBmMedxjk5meMIwDDuMc7M+ZxFACZxd3F+TukgAjCG+4opnNUpBAAgSgBm8JGKWZzYEQQAIEoAAKIEYABP00zk3J6fAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABEXXYvgLO43m+7l8Cfen88dy+Br8ATAGuZ/tPYL15CADBNRrJrHCcAdebIXPaOgwQgzQSZzg5yhAAARAkAQJQAAEQJAECUAKT5PtF0dpAjBKDOBJnL3nGQAGCOjGTXOE4AWMs0mcZ+8RJeBscnMwVqPAEARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBA1GX3AjiL6/22ewn8qffHc/cS+Ao8AbCW6T+N/eIlBADTZCS7xnECUGeOzGXvOEgA0kyQ6ewgRwgAQJQAAEQJAECUAABECUCa7xNNZwc5QgDqTJC57B0HCQDmyEh2jeMEgLVMk2nsFy/hZXB8MlOgxhMAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARF12L4CzuN5vu5cwz/vjuXsJ8Pc8AbCW6f+3XDdGEwBMsUNcPeYSgDrz6zjXkKEEIM3kehVXkokEACBKAACiBAAgSgAAogQgzfeYXsWVZCIBqDO5jnMNGUoAML8OcfWYSwBYyxT7W64bo3kZHJ/MMqjxBAAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRl90L4Cyu99vuJfCn3h/P3UvgK/AEwFqm/zT2i5cQAEyTkewaxwlAnTkyl73jIAFIM0Gms4McIQAAUQIAECUAAFECABAlAGm+TzSdHeQIAagzQeaydxwkAJgjI9k1jhMA1jJNprFfvISXwfHJTIEaTwAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQddm9AM7ier/tXsIe74/n7iXAHp4AWCs8/Vf7ZydOADABXQGiBKDO7PvgOhAkAGmm3q9cDWoEACBKAACiBAAgSgAAogQgzXegfuVqUCMAdabeB9eBIAHA7HMFiBIA1mpPwPLPTpyXwfHJHIQaTwAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAEOV10Pzmer/tXgL/Le/95icB4JPRH/Gx0TLA8isgPpj+NXacJQAss6DKviMAdaZAmd2PEwCAKAFI8wEQZ6BMAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKANL8WyicgTIBAIgSgDofAMvsfpwAYApE2XcEgLXMgh47zlrrsnsBnMXHRPD/ob48o5+fBIDfmA7Q4VdAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECABAlAABRAgAQJQAAUQIAECUAAFECMIB/1M5Ezu35CQBAlAAARAnADJ6mmcWJHUEAAKIEYAwfqZjCWZ1CACZxX3F+TukgAjCMu4szcz5nEYB53GOck5M5jgCM5E7jbJzJiQRgKvcb5+E0DiUAg7nrOAPncK5v399+7F4DR70/nruXQJHRP50AfClKwP/A3P8yBAAgyt8AAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAg6l/4nQYWTzfo/gAAAABJRU5ErkJggg==">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cafeteria">
+<meta name="theme-color" content="#2f6f5e">
+</head>
+<body>
+<div class="wrap">
+  <h1>Cafeteria order system</h1>
+  <div class="sub">Cashier</div>
+
+  <div class="datebar">
+    <button class="nav" id="prevDay" type="button" aria-label="Previous day">&lsaquo;</button>
+    <div class="datebox">
+      <div class="datemain" id="dateMain">&mdash;</div>
+      <div class="datehint" id="dateHint"></div>
+    </div>
+    <button class="nav" id="nextDay" type="button" aria-label="Next day">&rsaquo;</button>
+  </div>
+  <div class="datefoot">
+    <input type="date" id="datePicker" class="datepick" aria-label="Pick a date">
+    <button class="link" id="todayBtn" type="button">Today</button>
+  </div>
+
+  <div class="banner hide" id="statusBanner"></div>
+  <div class="flash" id="flash"></div>
+
+  <h2>Orders <span class="count" id="orderCount"></span></h2>
+  <div class="note hide" id="ordersHint">Tap an order to open it.</div>
+  <div class="cards" id="orderList"></div>
+  <div class="empty" id="ordersEmpty">No orders yet on this day.</div>
+  <div class="actions"><button id="newOrderBtn" type="button">New order</button></div>
+
+  <div id="editor" class="hide">
+    <h2 id="editorTitle">Order details</h2>
+    <label for="orderName">Order name</label>
+    <input id="orderName" type="text" autocomplete="off" placeholder="Customer or order name">
+
+    <h2>New item</h2>
+    <label for="pname">Product name</label>
+    <input id="pname" type="text" autocomplete="off" placeholder="Optional">
+    <div class="row">
+      <div>
+        <label for="price">Price</label>
+        <input id="price" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00">
+      </div>
+      <div>
+        <label for="qty">Quantity</label>
+        <input id="qty" type="text" inputmode="numeric" autocomplete="off" placeholder="1">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="addBtn" type="button">Add item</button>
+      <button id="doneBtn" type="button" class="ghost">Done with this order</button>
+    </div>
+    <div class="error" id="error"></div>
+
+    <h2>Items</h2>
+    <div id="itemsWrap"></div>
+    <div id="editorBill"></div>
+  </div>
+
+  <div id="closeDayWrap">
+    <div class="actions"><button id="closeDayBtn" type="button" class="ghost">Close day</button></div>
+  </div>
+  <div class="note" id="closedNote"></div>
+
+  <h2>Days</h2>
+  <div class="hist" id="dayList"></div>
+  <div class="empty" id="daysEmpty">No days yet.</div>
+
+  <div class="note" style="margin-top:28px">
+    Discount rule: 10% when the subtotal is 200.00 or more, 5% from 100.00 up to 199.99, no discount under 100.00.
+    Entering 0 as the price finishes the order. Everything is saved on this device.
+  </div>
+  <div class="note" style="margin-top:14px"><a href="https://204091-svg.github.io/cafeteria-app/admin.html">Admin</a></div>
+</div>
+
+<script>
+/* ===== Shared core: storage, money, dates. Identical in index.html and admin.html. ===== */
+var STORE_KEY = "cafeteria_days_v1";
+var STORE_VERSION = 1;
+var CASHIER_UI_KEY = "cafeteria_cashier_ui_v1";
+
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function isoOf(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+function todayISO() { return isoOf(new Date()); }
+function parseISO(iso) {
+  var p = String(iso || "").split("-");
+  var y = +p[0], m = +p[1], d = +p[2];
+  if (!y || !m || !d) return null;
+  var dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+function isISO(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || "")) && !!parseISO(iso); }
+function addDaysISO(iso, n) {
+  var dt = parseISO(iso) || new Date();
+  dt.setDate(dt.getDate() + n);
+  return isoOf(dt);
+}
+function longDate(iso) {
+  var dt = parseISO(iso);
+  if (!dt) return String(iso || "");
+  try { return dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+  catch (e) { return iso; }
+}
+function shortDate(iso) {
+  var dt = parseISO(iso);
+  if (!dt) return String(iso || "");
+  try { return dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }); }
+  catch (e) { return iso; }
+}
+function nowIso() { return new Date().toISOString(); }
+function clockOf(isoStamp) {
+  var d = new Date(isoStamp);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+function newId(p) { return p + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8); }
+function round2(n) { var v = Number(n); if (!isFinite(v)) return 0; return Math.round((v + Number.EPSILON) * 100) / 100; }
+function centsOf(n) { return Math.round(round2(n) * 100); }
+function money(c) { return (Number(c) / 100).toFixed(2); }
+/* Accepts Arabic-Indic digits and comma decimals, like the original app. */
+function normalizeNum(s) {
+  if (s === null || s === undefined) return "";
+  return String(s)
+    .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+    .replace(/[,\u066C]/g, ".")
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+/* Browsers in private mode, or with storage blocked, silently drop writes. */
+function storageWorks() {
+  try {
+    var k = "__cafeteria_probe__";
+    window.localStorage.setItem(k, "1");
+    window.localStorage.removeItem(k);
+    return true;
+  } catch (e) { return false; }
+}
+
+function emptyStore() { return { version: STORE_VERSION, days: {} }; }
+
+function sanitizeStore(data) {
+  var s = emptyStore();
+  if (!data || typeof data !== "object" || !data.days || typeof data.days !== "object") return s;
+  Object.keys(data.days).forEach(function (k) {
+    if (!isISO(k)) return;
+    var d = data.days[k];
+    if (!d || typeof d !== "object") return;
+    var day = { date: k, closed: !!d.closed, closedAt: typeof d.closedAt === "string" ? d.closedAt : null, orders: [] };
+    var orders = Array.isArray(d.orders) ? d.orders : [];
+    orders.forEach(function (o, oi) {
+      if (!o || typeof o !== "object") return;
+      var order = {
+        id: String(o.id || ("ord_" + k + "_" + oi)),
+        name: typeof o.name === "string" ? o.name : "",
+        createdAt: typeof o.createdAt === "string" ? o.createdAt : nowIso(),
+        updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : nowIso(),
+        items: []
+      };
+      var items = Array.isArray(o.items) ? o.items : [];
+      items.forEach(function (it, ii) {
+        if (!it || typeof it !== "object") return;
+        var price = Number(it.price);
+        if (!isFinite(price) || price < 0) price = 0;
+        var qty = Math.round(Number(it.qty));
+        if (!isFinite(qty) || qty < 1) qty = 1;
+        order.items.push({
+          id: String(it.id || ("itm_" + order.id + "_" + ii)),
+          name: typeof it.name === "string" ? it.name : "",
+          price: round2(price),
+          qty: qty
+        });
+      });
+      day.orders.push(order);
+    });
+    s.days[k] = day;
+  });
+  return s;
+}
+
+function readStore() {
+  var raw = null;
+  try { raw = window.localStorage.getItem(STORE_KEY); } catch (e) { return emptyStore(); }
+  if (!raw) return emptyStore();
+  var data;
+  try { data = JSON.parse(raw); } catch (e) { return emptyStore(); }
+  return sanitizeStore(data);
+}
+
+function writeStore(s) {
+  s.version = STORE_VERSION;
+  try { window.localStorage.setItem(STORE_KEY, JSON.stringify(s)); return true; }
+  catch (e) { return false; }
+}
+
+/* Every change re-reads the stored data first, so a write from the other page
+   (or another tab) is never overwritten with a stale copy. */
+function mutate(fn) {
+  var s = readStore();
+  var out = fn(s);
+  var ok = writeStore(s);
+  return { result: out, stored: ok };
+}
+
+function ensureDay(s, iso) {
+  if (!s.days[iso]) s.days[iso] = { date: iso, closed: false, closedAt: null, orders: [] };
+  return s.days[iso];
+}
+
+function findOrder(s, iso, orderId) {
+  var day = s.days[iso];
+  if (!day) return null;
+  for (var i = 0; i < day.orders.length; i++) if (day.orders[i].id === orderId) return day.orders[i];
+  return null;
+}
+
+/* Discount rule, kept exactly as the original app: 10% from 200.00, 5% from
+   100.00 to 199.99, nothing under 100.00. All money is integer cents here. */
+function orderTotals(order) {
+  var subC = 0;
+  var items = (order && order.items) || [];
+  items.forEach(function (it) { subC += centsOf(it.price) * (Number(it.qty) || 0); });
+  var rate = subC >= 20000 ? 10 : (subC >= 10000 ? 5 : 0);
+  var discC = Math.round(subC * rate / 100);
+  return { subtotalC: subC, rate: rate, discountC: discC, dueC: subC - discC, itemCount: items.length, unitCount: items.reduce(function (a, it) { return a + (Number(it.qty) || 0); }, 0) };
+}
+
+function dayTotals(day) {
+  var t = { subtotalC: 0, discountC: 0, dueC: 0, orderCount: 0, itemCount: 0 };
+  ((day && day.orders) || []).forEach(function (o) {
+    var x = orderTotals(o);
+    t.subtotalC += x.subtotalC;
+    t.discountC += x.discountC;
+    t.dueC += x.dueC;
+    t.orderCount += 1;
+    t.itemCount += x.itemCount;
+  });
+  return t;
+}
+
+/* Days that have been used: any day holding orders, or one that was closed. */
+function usedDays(s) {
+  return Object.keys(s.days || {}).filter(function (k) {
+    var d = s.days[k];
+    return d && (d.closed || (d.orders && d.orders.length > 0));
+  }).sort().reverse();
+}
+
+function orderLabel(order) {
+  var n = (order && order.name ? String(order.name) : "").trim();
+  return n || "Unnamed order";
+}
+
+/* Keep every open page in step with the shared data. */
+function onStoreChange(cb) {
+  var last = null;
+  function snapshot() { try { return window.localStorage.getItem(STORE_KEY) || ""; } catch (e) { return ""; } }
+  last = snapshot();
+  window.addEventListener("storage", function (e) {
+    if (e.key && e.key !== STORE_KEY) return;
+    last = snapshot();
+    cb(readStore());
+  });
+  function check() {
+    var now = snapshot();
+    if (now !== last) { last = now; cb(readStore()); }
+  }
+  window.addEventListener("focus", check);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+  window.setInterval(check, 4000);
+  return check;
+}
+
+function el(id) { return document.getElementById(id); }
+
+function flash(node, msg) {
+  if (!node) return;
+  node.textContent = msg;
+  node.className = "flash show";
+  window.clearTimeout(node._t);
+  node._t = window.setTimeout(function () { node.className = "flash"; }, 4200);
+}
+
+/* ===== Cashier page ===== */
+(function () {
+  var view = { date: todayISO() };
+  var selectedId = null;
+  var nameTimer = null;
+  var nameTimerOrder = null;
+  var storageOk = storageWorks();
+
+  function readViewDate() {
+    var raw = null;
+    try { raw = window.localStorage.getItem(CASHIER_UI_KEY); } catch (e) { return todayISO(); }
+    if (!raw) return todayISO();
+    var v = null;
+    try { v = JSON.parse(raw); } catch (e) { return todayISO(); }
+    var d = v && v.date;
+    if (!isISO(d)) return todayISO();
+    /* Start on today, or on a shift prepared ahead; never on a stale past day. */
+    return d >= todayISO() ? d : todayISO();
+  }
+
+  function saveView() {
+    try { window.localStorage.setItem(CASHIER_UI_KEY, JSON.stringify({ date: view.date })); } catch (e) {}
+  }
+
+  function setDate(iso, opts) {
+    flushName();
+    view.date = iso;
+    selectedId = null;
+    saveView();
+    render();
+    if (opts && opts.focusNew) { newOrder(); }
+  }
+
+  function currentDay(s) { return s.days[view.date] || null; }
+  /* A day that has no orders yet is still editable; only a closed day is locked. */
+  function canEdit() { var d = currentDay(readStore()); return !d || !d.closed; }
+
+  /* ---------- rendering ---------- */
+
+  function render() {
+    var s = readStore();
+    var iso = view.date;
+    var day = s.days[iso] || null;
+    var closed = !!(day && day.closed);
+    var today = todayISO();
+
+    el("dateMain").textContent = longDate(iso);
+    var hint = iso === today ? "Today" : (iso < today ? "Past day" : "Upcoming day");
+    if (closed) hint = "Closed" + (day.closedAt ? " at " + clockOf(day.closedAt) : "");
+    el("dateHint").textContent = hint;
+    el("datePicker").value = iso;
+    el("todayBtn").disabled = (iso === today);
+
+    var banner = el("statusBanner");
+    if (closed) {
+      banner.className = "banner";
+      banner.textContent = "";
+      var strong = document.createElement("strong");
+      strong.textContent = "This day is closed.";
+      banner.appendChild(strong);
+      banner.appendChild(document.createTextNode(" Its orders are read-only here. Reopen the day from the admin page if something needs fixing."));
+    } else if (iso !== today) {
+      banner.className = "banner";
+      banner.textContent = "You are on " + (iso < today ? "an earlier day" : "a later day") + ". Anything you add is saved to " + iso + ".";
+    } else {
+      banner.className = "banner hide";
+      banner.textContent = "";
+    }
+    if (!storageOk) {
+      banner.className = "banner";
+      banner.textContent = "This browser is not letting the page save data (private browsing, or storage is blocked). Orders will be lost when the page closes.";
+    }
+
+    if (selectedId && !(day && day.orders.some(function (o) { return o.id === selectedId; }))) selectedId = null;
+
+    renderOrders(day, closed);
+    renderEditor(day, closed);
+    renderCloseDay(day, closed);
+    renderDays(s);
+  }
+
+  function renderOrders(day, closed) {
+    var orders = (day && day.orders) || [];
+    var box = el("orderList");
+    box.textContent = "";
+    el("orderCount").textContent = orders.length ? "(" + orders.length + ")" : "";
+    el("ordersEmpty").className = orders.length ? "empty hide" : "empty";
+    el("ordersEmpty").textContent = closed ? "No orders were saved on this day." : "No orders yet on this day.";
+    el("newOrderBtn").className = closed ? "hide" : "";
+    var hint = el("ordersHint");
+    hint.className = (closed || !orders.length || selectedId) ? "note hide" : "note";
+    hint.textContent = "Tap an order to open it.";
+
+    orders.forEach(function (order) {
+      var t = orderTotals(order);
+      var card = document.createElement("div");
+      card.className = "card" + (closed ? "" : " pick") + (!closed && order.id === selectedId ? " sel" : "");
+      card.setAttribute("data-order", order.id);
+
+      var top = document.createElement("div");
+      top.className = "top";
+      var left = document.createElement("div");
+      var who = document.createElement("div");
+      who.className = "who";
+      who.textContent = orderLabel(order);
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = t.itemCount + (t.itemCount === 1 ? " item" : " items") + " · " + t.unitCount + (t.unitCount === 1 ? " unit" : " units");
+      left.appendChild(who); left.appendChild(meta);
+      var amt = document.createElement("div");
+      amt.className = "amt";
+      amt.textContent = money(t.dueC);
+      top.appendChild(left); top.appendChild(amt);
+      card.appendChild(top);
+
+      if (closed) {
+        card.appendChild(itemList(order, false));
+        card.appendChild(billBox(order));
+      } else if (order.id === selectedId) {
+        var acts = document.createElement("div");
+        acts.className = "cardacts";
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "small danger";
+        del.setAttribute("data-act", "del-order");
+        del.setAttribute("data-id", order.id);
+        del.textContent = "Delete order";
+        acts.appendChild(del);
+        card.appendChild(acts);
+      }
+      box.appendChild(card);
+    });
+  }
+
+  function itemList(order, removable) {
+    var ul = document.createElement("ul");
+    ul.className = "items";
+    (order.items || []).forEach(function (it) {
+      var li = document.createElement("li");
+      var left = document.createElement("div");
+      var nm = document.createElement("div");
+      nm.className = "name";
+      nm.textContent = (it.name || "").trim() || "Item";
+      var calc = document.createElement("div");
+      calc.className = "calc";
+      calc.textContent = money(centsOf(it.price)) + " x " + it.qty;
+      left.appendChild(nm); left.appendChild(calc);
+      li.appendChild(left);
+
+      var right = document.createElement("div");
+      right.style.display = "flex";
+      right.style.alignItems = "center";
+      right.style.gap = "10px";
+      var amt = document.createElement("div");
+      amt.className = "amount";
+      amt.textContent = money(centsOf(it.price) * it.qty);
+      right.appendChild(amt);
+      if (removable) {
+        var x = document.createElement("button");
+        x.type = "button";
+        x.className = "x";
+        x.setAttribute("data-act", "del-item");
+        x.setAttribute("data-id", it.id);
+        x.setAttribute("aria-label", "Remove " + ((it.name || "").trim() || "item"));
+        x.textContent = "×";
+        right.appendChild(x);
+      }
+      li.appendChild(right);
+      ul.appendChild(li);
+    });
+    if (!(order.items || []).length) {
+      var e = document.createElement("div");
+      e.className = "empty";
+      e.textContent = "No items in this order.";
+      ul.appendChild(e);
+    }
+    return ul;
+  }
+
+  function billBox(order) {
+    var t = orderTotals(order);
+    var box = document.createElement("div");
+    box.className = "bill";
+    function line(label, value, cls, sub) {
+      var div = document.createElement("div");
+      div.className = "line" + (cls ? " " + cls : "");
+      var l = document.createElement("span"); l.textContent = label;
+      var r = document.createElement("span"); r.textContent = value;
+      div.appendChild(l); div.appendChild(r); box.appendChild(div);
+      if (sub) { var n = document.createElement("div"); n.className = "note"; n.textContent = sub; box.appendChild(n); }
+    }
+    line("Subtotal", money(t.subtotalC));
+    line("Discount", money(t.discountC), null, t.rate ? (t.rate + "% off") : "No discount");
+    line("Amount due", money(t.dueC), "total");
+    return box;
+  }
+
+  function renderEditor(day, closed) {
+    var order = null;
+    if (day && !closed) order = day.orders.filter(function (o) { return o.id === selectedId; })[0] || null;
+    el("editor").className = order ? "" : "hide";
+    if (!order) return;
+
+    el("editorTitle").textContent = "Order details";
+    if (document.activeElement !== el("orderName")) el("orderName").value = order.name || "";
+
+    var listBox = el("itemsWrap");
+    listBox.textContent = "";
+    listBox.appendChild(itemList(order, true));
+    var billWrap = el("editorBill");
+    billWrap.textContent = "";
+    billWrap.appendChild(billBox(order));
+  }
+
+  function renderCloseDay(day, closed) {
+    el("closeDayWrap").className = closed ? "hide" : "";
+    el("closedNote").className = closed ? "note" : "note hide";
+    if (closed) el("closedNote").textContent = "Closed" + (day.closedAt ? " at " + clockOf(day.closedAt) : "") + ". Only the admin page can reopen it.";
+  }
+
+  function renderDays(s) {
+    var box = el("dayList");
+    box.textContent = "";
+    var isos = usedDays(s);
+    el("daysEmpty").className = isos.length ? "empty hide" : "empty";
+    isos.forEach(function (iso) {
+      var d = s.days[iso];
+      var t = dayTotals(d);
+      var row = document.createElement("div");
+      row.className = "row2" + (iso === view.date ? " sel" : "");
+      row.setAttribute("data-day", iso);
+      var when = document.createElement("div");
+      when.className = "when";
+      var b = document.createElement("b");
+      b.textContent = shortDate(iso);
+      var sp = document.createElement("span");
+      sp.textContent = t.orderCount + (t.orderCount === 1 ? " order" : " orders") + " · " + (d.closed ? "Closed" : "Open");
+      when.appendChild(b); when.appendChild(sp);
+      var amt = document.createElement("div");
+      amt.className = "amt";
+      amt.textContent = money(t.dueC);
+      row.appendChild(when); row.appendChild(amt);
+      box.appendChild(row);
+    });
+  }
+
+  /* ---------- actions ---------- */
+
+  function persistNameFor(id, value) {
+    if (!id) return;
+    var iso = view.date;
+    mutate(function (s) {
+      var o = findOrder(s, iso, id);
+      if (!o) return;
+      o.name = value;
+      o.updatedAt = nowIso();
+    });
+  }
+
+  function flushName() {
+    if (nameTimer) {
+      window.clearTimeout(nameTimer);
+      nameTimer = null;
+      persistNameFor(nameTimerOrder, el("orderName").value);
+      nameTimerOrder = null;
+    }
+  }
+
+  function newOrder() {
+    if (!canEdit()) return;
+    flushName();
+    var iso = view.date;
+    var existingId = selectedId;
+    var res = mutate(function (s) {
+      var day = ensureDay(s, iso);
+      var sel = existingId ? day.orders.filter(function (o) { return o.id === existingId; })[0] : null;
+      if (sel && !sel.items.length && !(sel.name || "").trim()) return sel.id;
+      var order = { id: newId("ord"), name: "", items: [], createdAt: nowIso(), updatedAt: nowIso() };
+      day.orders.push(order);
+      return order.id;
+    });
+    selectedId = res.result;
+    render();
+    el("orderName").focus();
+  }
+
+  function selectOrder(id) {
+    flushName();
+    selectedId = id;
+    render();
+    scrollToEditor();
+  }
+
+  function scrollToEditor() {
+    var box = el("editor");
+    if (!box || box.className.indexOf("hide") >= 0) return;
+    try { box.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { box.scrollIntoView(); }
+  }
+
+  function deleteOrder(id) {
+    var order = null;
+    var s = readStore();
+    var day = currentDay(s);
+    if (day) order = day.orders.filter(function (o) { return o.id === id; })[0] || null;
+    if (!order) return;
+    var t = orderTotals(order);
+    var msg = "Delete \"" + orderLabel(order) + "\" (" + money(t.dueC) + ") from " + shortDate(view.date) + "?";
+    if (!window.confirm(msg)) return;
+    var iso = view.date;
+    mutate(function (st) {
+      var d = ensureDay(st, iso);
+      d.orders = d.orders.filter(function (o) { return o.id !== id; });
+    });
+    if (selectedId === id) selectedId = null;
+    render();
+    flash(el("flash"), "Order deleted.");
+  }
+
+  function removeItem(itemId) {
+    if (!selectedId) return;
+    var iso = view.date, id = selectedId;
+    mutate(function (s) {
+      var o = findOrder(s, iso, id);
+      if (!o) return;
+      o.items = o.items.filter(function (it) { return it.id !== itemId; });
+      o.updatedAt = nowIso();
+    });
+    render();
+  }
+
+  function setError(msg) { el("error").textContent = msg || ""; }
+
+  function addItem(closing) {
+    if (!canEdit()) return;
+    if (!selectedId) { newOrder(); }
+    if (!selectedId) return;
+
+    var pname = el("pname").value.trim();
+    var priceRaw = normalizeNum(el("price").value);
+    var qtyRaw = normalizeNum(el("qty").value);
+
+    if (priceRaw === "") { setError("Type a price, or 0 to finish the order."); el("price").focus(); return; }
+    var price = Number(priceRaw);
+    if (!isFinite(price)) { setError("Use numbers only, like 45 or 12.50."); return; }
+    if (price < 0) { setError("The price cannot be negative."); return; }
+
+    if (price === 0) {
+      /* Same habit as the old app: 0 as the price finishes the order. */
+      setError("");
+      el("pname").value = ""; el("price").value = ""; el("qty").value = "";
+      selectedId = null;
+      render();
+      flash(el("flash"), "Order finished. Tap New order for the next one.");
+      return;
+    }
+
+    var qty = qtyRaw === "" ? 1 : Number(qtyRaw);
+    if (!isFinite(qty) || Math.floor(qty) !== qty) { setError("The quantity must be a whole number."); return; }
+    if (qty < 1) { setError("The quantity must be at least 1."); return; }
+
+    var iso = view.date, id = selectedId;
+    mutate(function (s) {
+      var o = findOrder(s, iso, id);
+      if (!o) return;
+      o.items.push({ id: newId("itm"), name: pname, price: round2(price), qty: qty });
+      o.updatedAt = nowIso();
+    });
+
+    el("pname").value = ""; el("price").value = ""; el("qty").value = "";
+    setError("");
+    render();
+    el("pname").focus();
+  }
+
+  function closeDay() {
+    var iso = view.date;
+    var s = readStore();
+    var day = s.days[iso] || null;
+    if (day && day.closed) return;
+    var t = dayTotals(day);
+    var msg = "Close " + longDate(iso) + "?\n\n" +
+      (t.orderCount ? (t.orderCount + (t.orderCount === 1 ? " order" : " orders") + ", " + money(t.dueC) + " in total.") : "No orders on this day.") +
+      "\n\nThe day becomes read-only and the app moves to the next day.";
+    if (!window.confirm(msg)) return;
+    flushName();
+    mutate(function (st) {
+      var d = ensureDay(st, iso);
+      d.closed = true;
+      d.closedAt = nowIso();
+    });
+    var next = addDaysISO(iso, 1);
+    setDate(next);
+    flash(el("flash"), "Day closed. Now showing " + shortDate(next) + ".");
+  }
+
+  /* ---------- wiring ---------- */
+
+  el("prevDay").addEventListener("click", function () { setDate(addDaysISO(view.date, -1)); });
+  el("nextDay").addEventListener("click", function () { setDate(addDaysISO(view.date, 1)); });
+  el("todayBtn").addEventListener("click", function () { setDate(todayISO()); });
+  el("datePicker").addEventListener("change", function () {
+    var v = el("datePicker").value;
+    if (isISO(v)) setDate(v); else el("datePicker").value = view.date;
+  });
+
+  el("newOrderBtn").addEventListener("click", newOrder);
+  el("addBtn").addEventListener("click", function () { addItem(false); });
+  el("doneBtn").addEventListener("click", function () {
+    flushName();
+    selectedId = null;
+    render();
+  });
+  el("closeDayBtn").addEventListener("click", closeDay);
+
+  el("orderName").addEventListener("input", function () {
+    if (!selectedId) return;
+    var v = el("orderName").value;
+    var id = selectedId;
+    window.clearTimeout(nameTimer);
+    nameTimerOrder = id;
+    nameTimer = window.setTimeout(function () { nameTimer = null; nameTimerOrder = null; persistNameFor(id, v); render(); }, 260);
+  });
+  el("orderName").addEventListener("blur", function () { flushName(); render(); });
+
+  el("orderList").addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("button[data-act]") : null;
+    if (btn && btn.getAttribute("data-act") === "del-order") {
+      e.stopPropagation();
+      deleteOrder(btn.getAttribute("data-id"));
+      return;
+    }
+    var card = e.target.closest ? e.target.closest("[data-order]") : null;
+    if (card && !card.querySelector("button.danger")) {
+      selectOrder(card.getAttribute("data-order"));
+    }
+  });
+
+  el("itemsWrap").addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("button[data-act='del-item']") : null;
+    if (btn) removeItem(btn.getAttribute("data-id"));
+  });
+
+  el("dayList").addEventListener("click", function (e) {
+    var row = e.target.closest ? e.target.closest("[data-day]") : null;
+    if (row) setDate(row.getAttribute("data-day"));
+  });
+
+  ["pname", "price", "qty"].forEach(function (id) {
+    el(id).addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); addItem(false); }
+    });
+  });
+
+  window.addEventListener("beforeunload", flushName);
+
+  view.date = readViewDate();
+  saveView();
+  render();
+  onStoreChange(function () { render(); });
+})();
+</script>
+</body>
+</html>

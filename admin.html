@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cafeteria Order System - Admin</title>
+<style>
+/* ===== Shared look, carried over from the original single-file app ===== */
+:root { --ink:#2b2b2b; --muted:#7a7a7a; --line:#e2ded8; --accent:#2f6f5e; --bg:#faf8f5; --soft:#f2eee8; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       line-height:1.5; -webkit-text-size-adjust:100%; }
+.wrap { max-width:640px; margin:0 auto; padding:28px 20px 64px; }
+h1 { font-family:Georgia,"Times New Roman",serif; font-weight:400; font-size:30px; margin:0 0 6px; }
+.sub { color:var(--muted); font-size:13px; margin-bottom:22px; }
+h2 { font-family:Georgia,"Times New Roman",serif; font-weight:400; font-size:19px; margin:30px 0 12px; }
+h2 .count { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+            font-size:13px; color:var(--muted); margin-left:6px; }
+label { display:block; font-size:13px; color:var(--muted); margin:14px 0 6px; }
+input { width:100%; padding:12px 14px; font-size:16px; border:1px solid var(--line);
+        border-radius:8px; background:#fff; color:var(--ink); font-family:inherit; }
+input:focus { outline:2px solid #cfdcd7; outline-offset:1px; }
+input.sm { padding:9px 10px; font-size:15px; border-radius:7px; }
+.row { display:flex; gap:12px; }
+.row > div { flex:1; }
+button { font-size:16px; border-radius:8px; border:1px solid var(--ink);
+         background:var(--ink); color:#fff; padding:12px 20px; cursor:pointer; font-family:inherit; }
+button.ghost { background:transparent; color:var(--ink); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:.45; cursor:default; }
+button.small { font-size:13px; padding:8px 12px; border-radius:7px; }
+button.link { background:none; border:none; color:var(--accent); font-size:13px; padding:6px 4px; cursor:pointer; }
+button.danger { border-color:#b3261e; color:#b3261e; background:transparent; }
+.actions { margin-top:18px; display:flex; gap:10px; flex-wrap:wrap; }
+
+/* date bar */
+.datebar { display:flex; align-items:center; gap:10px; }
+.datebar .nav { width:46px; height:46px; flex:0 0 46px; padding:0; border-radius:12px;
+                background:#fff; color:var(--ink); border:1px solid var(--line); font-size:20px; line-height:1; }
+.datebox { flex:1; text-align:center; min-width:0; }
+.datemain { font-family:Georgia,"Times New Roman",serif; font-size:19px; line-height:1.3; }
+.datehint { font-size:12px; color:var(--muted); }
+.datefoot { display:flex; justify-content:center; align-items:center; gap:8px; margin:10px 0 4px; }
+input.datepick { width:auto; padding:8px 10px; font-size:13px; border-radius:7px; color:var(--muted); }
+
+/* status banners */
+.banner { border:1px solid var(--line); background:var(--soft); border-radius:10px;
+          padding:12px 14px; font-size:13px; color:var(--ink); margin:18px 0 0; }
+.banner strong { font-weight:600; }
+.flash { display:none; }
+.flash.show { display:block; margin-top:14px; padding:12px 14px; border-radius:10px;
+              background:#eaf1ee; border:1px solid #cfdcd7; color:#224f43; font-size:13px; }
+
+/* order + day cards */
+.cards { display:flex; flex-direction:column; gap:10px; }
+.card { border:1px solid var(--line); background:#fff; border-radius:10px; padding:14px; }
+.card.pick { cursor:pointer; }
+.card.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+.card .top { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+.card .who { font-weight:600; }
+.card .meta { color:var(--muted); font-size:12px; }
+.card .amt { color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600; }
+.card .cardacts { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.tag { display:inline-block; font-size:11px; letter-spacing:.02em; text-transform:uppercase;
+       padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+.tag.closed { background:var(--soft); }
+.tag.open { color:#224f43; border-color:#cfdcd7; background:#eaf1ee; }
+
+/* items */
+ul.items { list-style:none; padding:0; margin:0; }
+ul.items li { display:flex; justify-content:space-between; gap:12px; align-items:center;
+              padding:12px 0; border-bottom:1px solid var(--line); }
+ul.items .name { font-weight:600; }
+ul.items .calc { color:var(--muted); font-size:13px; }
+ul.items .amount { color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+ul.items .x { border:1px solid var(--line); background:#fff; color:var(--muted); width:32px; height:32px;
+              flex:0 0 32px; padding:0; border-radius:8px; font-size:16px; line-height:1; }
+.empty { color:var(--muted); font-size:14px; padding:10px 0; }
+
+/* bill */
+.bill { margin-top:8px; }
+.bill .line { display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--line); }
+.bill .line.total { border-bottom:none; padding-top:18px; font-size:20px; }
+.bill .line.total span:last-child { color:var(--accent); font-variant-numeric:tabular-nums; }
+.note { color:var(--muted); font-size:12px; margin-top:6px; }
+.error { color:#b3261e; font-size:13px; margin-top:10px; min-height:18px; }
+.hide { display:none !important; }
+
+/* days list */
+.hist { margin-top:8px; }
+.hist .row2 { display:flex; justify-content:space-between; align-items:center; gap:12px;
+              padding:12px 0; border-bottom:1px solid var(--line); font-size:14px; cursor:pointer; }
+.hist .row2.sel .when b { color:var(--accent); }
+.hist .row2 .when { font-size:14px; }
+.hist .row2 .when span { display:block; color:var(--muted); font-size:12px; }
+.hist .row2 .amt { color:var(--accent); font-variant-numeric:tabular-nums; white-space:nowrap; }
+
+/* admin */
+.dayblock { border:1px solid var(--line); background:#fff; border-radius:10px; padding:14px; margin-bottom:12px; }
+.dayhead { display:flex; justify-content:space-between; gap:12px; align-items:baseline; }
+.dayname { font-family:Georgia,"Times New Roman",serif; font-size:17px; }
+.daymeta { color:var(--muted); font-size:12px; }
+.daytotal { color:var(--accent); font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+.dayacts { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.ordercard { border:1px solid var(--line); border-radius:10px; padding:12px; margin-top:12px; background:var(--bg); }
+.ordercard .ordhead { display:flex; justify-content:space-between; gap:10px; align-items:center; }
+.ordercard .ordhead .lab { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+.itemrow { display:grid; grid-template-columns:minmax(0,1fr) 84px 62px 34px; gap:8px; align-items:center; margin-top:8px; }
+.itemrow .x { width:34px; height:34px; padding:0; border:1px solid var(--line); background:#fff;
+              color:var(--muted); border-radius:8px; font-size:16px; line-height:1; }
+.itemcalc { font-size:12px; color:var(--muted); margin-top:4px; }
+.ordtotals { font-size:13px; color:var(--ink); margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.ordtotals .trow { display:flex; justify-content:space-between; gap:12px; padding:2px 0; }
+.ordtotals .trow span:last-child { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.ordtotals .trow.due { padding-top:6px; }
+.ordtotals .trow.due span:last-child { color:var(--accent); font-weight:600; }
+.ordtotals span { color:var(--muted); }
+.ordtotals b { color:var(--accent); font-variant-numeric:tabular-nums; }
+@media (max-width:420px) {
+  .itemrow { grid-template-columns:minmax(0,1fr) 68px 34px; row-gap:6px; }
+  .itemrow .n { grid-column:1 / -1; }
+  .itemrow .p { grid-column:1; }
+  .itemrow .q { grid-column:2; }
+  .itemrow .x { grid-column:3; grid-row:2; height:34px; }
+}
+.gatewrap { max-width:380px; }
+
+#closeDayWrap { margin-top:34px; border-top:1px solid var(--line); padding-top:6px; }
+#closeDayWrap .actions { margin-top:10px; }
+
+/* admin top bar */
+.adminbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:4px; }
+.adminbar-acts { display:flex; gap:4px; }
+a { color:var(--accent); }
+
+</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cafeteria">
+<meta name="theme-color" content="#2f6f5e">
+</head>
+<body>
+<div class="wrap">
+  <h1>Cafeteria order system</h1>
+  <div class="sub">Admin</div>
+
+  <div id="gate" class="gatewrap">
+    <h2 id="gateTitle">Enter passcode</h2>
+    <div class="banner hide" id="storageWarn">
+      This browser is not letting the page save data (private browsing, or storage is blocked). Changes will be lost when the page closes.
+    </div>
+    <div class="note" id="gateIntro"></div>
+    <label for="code1">Passcode</label>
+    <input id="code1" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+    <div id="code2wrap">
+      <label for="code2">Repeat passcode</label>
+      <input id="code2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+    </div>
+    <div class="actions"><button id="gateBtn" type="button">Unlock</button></div>
+    <div class="error" id="gateError"></div>
+    <div class="note">
+      The code is saved in this browser only. It keeps casual users out of this page. It is not real security:
+      anyone who can open this device's browser tools can read the data behind it.
+    </div>
+  </div>
+
+  <div id="adminApp" class="hide">
+    <div class="adminbar">
+      <div class="daymeta" id="summary"></div>
+      <div class="adminbar-acts">
+        <button class="link" id="changeCodeBtn" type="button">Change passcode</button>
+        <button class="link" id="lockBtn" type="button">Lock</button>
+      </div>
+    </div>
+    <div class="flash" id="flash"></div>
+    <div id="changeCodeBox" class="hide">
+      <label for="newCode1">New passcode</label>
+      <input id="newCode1" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+      <label for="newCode2">Repeat new passcode</label>
+      <input id="newCode2" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+      <div class="actions"><button id="saveCodeBtn" type="button" class="small">Save passcode</button></div>
+      <div class="error" id="changeCodeError"></div>
+    </div>
+    <div class="error" id="adminError"></div>
+
+    <h2>Days</h2>
+    <div id="daysList"></div>
+    <div class="empty" id="daysEmpty">No days yet. Add orders on the cashier page.</div>
+
+    <div class="note" style="margin-top:28px">Changes save as you type. <a href="https://204091-svg.github.io/cafeteria-app/">Back to the cashier page</a></div>
+  </div>
+</div>
+
+<script>
+/* ===== Shared core: storage, money, dates. Identical in index.html and admin.html. ===== */
+var STORE_KEY = "cafeteria_days_v1";
+var STORE_VERSION = 1;
+var CASHIER_UI_KEY = "cafeteria_cashier_ui_v1";
+
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function isoOf(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+function todayISO() { return isoOf(new Date()); }
+function parseISO(iso) {
+  var p = String(iso || "").split("-");
+  var y = +p[0], m = +p[1], d = +p[2];
+  if (!y || !m || !d) return null;
+  var dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+function isISO(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || "")) && !!parseISO(iso); }
+function addDaysISO(iso, n) {
+  var dt = parseISO(iso) || new Date();
+  dt.setDate(dt.getDate() + n);
+  return isoOf(dt);
+}
+function longDate(iso) {
+  var dt = parseISO(iso);
+  if (!dt) return String(iso || "");
+  try { return dt.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+  catch (e) { return iso; }
+}
+function shortDate(iso) {
+  var dt = parseISO(iso);
+  if (!dt) return String(iso || "");
+  try { return dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }); }
+  catch (e) { return iso; }
+}
+function nowIso() { return new Date().toISOString(); }
+function clockOf(isoStamp) {
+  var d = new Date(isoStamp);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+function newId(p) { return p + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8); }
+function round2(n) { var v = Number(n); if (!isFinite(v)) return 0; return Math.round((v + Number.EPSILON) * 100) / 100; }
+function centsOf(n) { return Math.round(round2(n) * 100); }
+function money(c) { return (Number(c) / 100).toFixed(2); }
+/* Accepts Arabic-Indic digits and comma decimals, like the original app. */
+function normalizeNum(s) {
+  if (s === null || s === undefined) return "";
+  return String(s)
+    .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+    .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+    .replace(/[,\u066C]/g, ".")
+    .replace(/\s+/g, "")
+    .trim();
+}
+
+/* Browsers in private mode, or with storage blocked, silently drop writes. */
+function storageWorks() {
+  try {
+    var k = "__cafeteria_probe__";
+    window.localStorage.setItem(k, "1");
+    window.localStorage.removeItem(k);
+    return true;
+  } catch (e) { return false; }
+}
+
+function emptyStore() { return { version: STORE_VERSION, days: {} }; }
+
+function sanitizeStore(data) {
+  var s = emptyStore();
+  if (!data || typeof data !== "object" || !data.days || typeof data.days !== "object") return s;
+  Object.keys(data.days).forEach(function (k) {
+    if (!isISO(k)) return;
+    var d = data.days[k];
+    if (!d || typeof d !== "object") return;
+    var day = { date: k, closed: !!d.closed, closedAt: typeof d.closedAt === "string" ? d.closedAt : null, orders: [] };
+    var orders = Array.isArray(d.orders) ? d.orders : [];
+    orders.forEach(function (o, oi) {
+      if (!o || typeof o !== "object") return;
+      var order = {
+        id: String(o.id || ("ord_" + k + "_" + oi)),
+        name: typeof o.name === "string" ? o.name : "",
+        createdAt: typeof o.createdAt === "string" ? o.createdAt : nowIso(),
+        updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : nowIso(),
+        items: []
+      };
+      var items = Array.isArray(o.items) ? o.items : [];
+      items.forEach(function (it, ii) {
+        if (!it || typeof it !== "object") return;
+        var price = Number(it.price);
+        if (!isFinite(price) || price < 0) price = 0;
+        var qty = Math.round(Number(it.qty));
+        if (!isFinite(qty) || qty < 1) qty = 1;
+        order.items.push({
+          id: String(it.id || ("itm_" + order.id + "_" + ii)),
+          name: typeof it.name === "string" ? it.name : "",
+          price: round2(price),
+          qty: qty
+        });
+      });
+      day.orders.push(order);
+    });
+    s.days[k] = day;
+  });
+  return s;
+}
+
+function readStore() {
+  var raw = null;
+  try { raw = window.localStorage.getItem(STORE_KEY); } catch (e) { return emptyStore(); }
+  if (!raw) return emptyStore();
+  var data;
+  try { data = JSON.parse(raw); } catch (e) { return emptyStore(); }
+  return sanitizeStore(data);
+}
+
+function writeStore(s) {
+  s.version = STORE_VERSION;
+  try { window.localStorage.setItem(STORE_KEY, JSON.stringify(s)); return true; }
+  catch (e) { return false; }
+}
+
+/* Every change re-reads the stored data first, so a write from the other page
+   (or another tab) is never overwritten with a stale copy. */
+function mutate(fn) {
+  var s = readStore();
+  var out = fn(s);
+  var ok = writeStore(s);
+  return { result: out, stored: ok };
+}
+
+function ensureDay(s, iso) {
+  if (!s.days[iso]) s.days[iso] = { date: iso, closed: false, closedAt: null, orders: [] };
+  return s.days[iso];
+}
+
+function findOrder(s, iso, orderId) {
+  var day = s.days[iso];
+  if (!day) return null;
+  for (var i = 0; i < day.orders.length; i++) if (day.orders[i].id === orderId) return day.orders[i];
+  return null;
+}
+
+/* Discount rule, kept exactly as the original app: 10% from 200.00, 5% from
+   100.00 to 199.99, nothing under 100.00. All money is integer cents here. */
+function orderTotals(order) {
+  var subC = 0;
+  var items = (order && order.items) || [];
+  items.forEach(function (it) { subC += centsOf(it.price) * (Number(it.qty) || 0); });
+  var rate = subC >= 20000 ? 10 : (subC >= 10000 ? 5 : 0);
+  var discC = Math.round(subC * rate / 100);
+  return { subtotalC: subC, rate: rate, discountC: discC, dueC: subC - discC, itemCount: items.length, unitCount: items.reduce(function (a, it) { return a + (Number(it.qty) || 0); }, 0) };
+}
+
+function dayTotals(day) {
+  var t = { subtotalC: 0, discountC: 0, dueC: 0, orderCount: 0, itemCount: 0 };
+  ((day && day.orders) || []).forEach(function (o) {
+    var x = orderTotals(o);
+    t.subtotalC += x.subtotalC;
+    t.discountC += x.discountC;
+    t.dueC += x.dueC;
+    t.orderCount += 1;
+    t.itemCount += x.itemCount;
+  });
+  return t;
+}
+
+/* Days that have been used: any day holding orders, or one that was closed. */
+function usedDays(s) {
+  return Object.keys(s.days || {}).filter(function (k) {
+    var d = s.days[k];
+    return d && (d.closed || (d.orders && d.orders.length > 0));
+  }).sort().reverse();
+}
+
+function orderLabel(order) {
+  var n = (order && order.name ? String(order.name) : "").trim();
+  return n || "Unnamed order";
+}
+
+/* Keep every open page in step with the shared data. */
+function onStoreChange(cb) {
+  var last = null;
+  function snapshot() { try { return window.localStorage.getItem(STORE_KEY) || ""; } catch (e) { return ""; } }
+  last = snapshot();
+  window.addEventListener("storage", function (e) {
+    if (e.key && e.key !== STORE_KEY) return;
+    last = snapshot();
+    cb(readStore());
+  });
+  function check() {
+    var now = snapshot();
+    if (now !== last) { last = now; cb(readStore()); }
+  }
+  window.addEventListener("focus", check);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+  window.setInterval(check, 4000);
+  return check;
+}
+
+function el(id) { return document.getElementById(id); }
+
+function flash(node, msg) {
+  if (!node) return;
+  node.textContent = msg;
+  node.className = "flash show";
+  window.clearTimeout(node._t);
+  node._t = window.setTimeout(function () { node.className = "flash"; }, 4200);
+}
+
+/* ===== Admin page ===== */
+(function () {
+  var CODE_KEY = "cafeteria_admin_code_v1";
+  var unlocked = false;
+  var gateMode = "enter"; /* "set" | "enter" */
+
+  function hash(str) {
+    var h = 5381;
+    for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(16);
+  }
+  function readCode() {
+    var raw = null;
+    try { raw = window.localStorage.getItem(CODE_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      var v = JSON.parse(raw);
+      if (v && typeof v.hash === "string" && typeof v.salt === "string") return v;
+    } catch (e) {}
+    return null;
+  }
+  function saveCode(code) {
+    var salt = newId("s");
+    var rec = { salt: salt, hash: hash(salt + "|" + code), at: nowIso() };
+    try { window.localStorage.setItem(CODE_KEY, JSON.stringify(rec)); return true; } catch (e) { return false; }
+  }
+  function codeMatches(rec, code) { return !!rec && rec.hash === hash(rec.salt + "|" + code); }
+  function onlyDigits(v) { return String(v || "").replace(/[^0-9]/g, "").slice(0, 4); }
+
+  function gateError(msg) { el("gateError").textContent = msg || ""; }
+
+  function showGate(mode) {
+    gateMode = mode;
+    unlocked = false;
+    el("gate").className = "gatewrap";
+    el("adminApp").className = "hide";
+    el("gateTitle").textContent = mode === "set" ? "Set a passcode" : "Enter passcode";
+    el("gateIntro").textContent = mode === "set"
+      ? "Choose a 4-digit code for this device. You will be asked for it each time you open the admin page here."
+      : "Four digits, as set on this device.";
+    el("code2wrap").className = mode === "set" ? "" : "hide";
+    el("gateBtn").textContent = mode === "set" ? "Save passcode" : "Unlock";
+    el("gateError").textContent = "";
+    el("code1").value = "";
+    el("code2").value = "";
+    el("code1").focus();
+    el("storageWarn").className = storageOk ? "banner hide" : "banner";
+  }
+
+  var storageOk = storageWorks();
+
+  function unlock() {
+    unlocked = true;
+    el("gate").className = "hide";
+    el("adminApp").className = "";
+    renderAll();
+  }
+
+  el("gateBtn").addEventListener("click", function () {
+    var rec = readCode();
+    var c1 = onlyDigits(el("code1").value);
+    if (gateMode === "set" || !rec) {
+      var c2 = onlyDigits(el("code2").value);
+      if (c1.length !== 4) { gateError("Use four digits, like 4821."); return; }
+      if (c1 !== c2) { gateError("The two codes do not match."); return; }
+      if (!saveCode(c1)) { gateError("This browser will not let the page save data."); return; }
+      unlock();
+      flash(el("flash"), "Passcode saved on this device.");
+      return;
+    }
+    if (c1.length !== 4) { gateError("Use four digits."); return; }
+    if (!codeMatches(rec, c1)) { gateError("Wrong passcode."); return; }
+    unlock();
+  });
+
+  [["code1"], ["code2"]].forEach(function (pair) {
+    var input = el(pair[0]);
+    input.addEventListener("input", function () { input.value = onlyDigits(input.value); gateError(""); });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); el("gateBtn").click(); } });
+  });
+
+  /* ---------- change passcode (inside the admin page) ---------- */
+
+  el("changeCodeBtn").addEventListener("click", function () {
+    var box = el("changeCodeBox");
+    box.className = box.className.indexOf("hide") >= 0 ? "" : "hide";
+    el("newCode1").value = "";
+    el("newCode2").value = "";
+    el("changeCodeError").textContent = "";
+  });
+  el("saveCodeBtn").addEventListener("click", function () {
+    var a = onlyDigits(el("newCode1").value);
+    var b = onlyDigits(el("newCode2").value);
+    var err = el("changeCodeError");
+    if (a.length !== 4) { err.textContent = "Use four digits."; return; }
+    if (a !== b) { err.textContent = "The two codes do not match."; return; }
+    if (!saveCode(a)) { err.textContent = "This browser will not let the page save data."; return; }
+    err.textContent = "";
+    el("changeCodeBox").className = "hide";
+    flash(el("flash"), "Passcode changed.");
+  });
+  ["newCode1", "newCode2"].forEach(function (id) {
+    el(id).addEventListener("input", function () { el(id).value = onlyDigits(el(id).value); el("changeCodeError").textContent = ""; });
+  });
+
+  el("lockBtn").addEventListener("click", function () { showGate(readCode() ? "enter" : "set"); });
+
+  /* ---------- rendering ---------- */
+
+  function inputEl(attrs, value) {
+    var i = document.createElement("input");
+    i.type = "text";
+    i.autocomplete = "off";
+    Object.keys(attrs).forEach(function (k) { i.setAttribute(k, attrs[k]); });
+    if (attrs["data-field"] === "price") { i.inputMode = "decimal"; }
+    if (attrs["data-field"] === "qty") { i.inputMode = "numeric"; }
+    i.className = "sm";
+    i.value = value == null ? "" : value;
+    return i;
+  }
+
+  function btn(label, act, attrs, cls) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "small " + (cls || "ghost");
+    b.setAttribute("data-act", act);
+    Object.keys(attrs || {}).forEach(function (k) { b.setAttribute(k, attrs[k]); });
+    b.textContent = label;
+    return b;
+  }
+
+  function renderAll() {
+    if (!unlocked) return;
+    var s = readStore();
+    var isos = usedDays(s);
+    var box = el("daysList");
+    var active = document.activeElement;
+    var activeK = active && active.getAttribute ? active.getAttribute("data-k") : null;
+    var selStart = null, selEnd = null;
+    if (activeK && active.setSelectionRange) {
+      try { selStart = active.selectionStart; selEnd = active.selectionEnd; } catch (e) {}
+    }
+
+    box.textContent = "";
+    el("daysEmpty").className = isos.length ? "empty hide" : "empty";
+
+    var grand = 0, orders = 0;
+    isos.forEach(function (iso) { var t = dayTotals(s.days[iso]); grand += t.dueC; orders += t.orderCount; });
+    el("summary").textContent = isos.length
+      ? isos.length + (isos.length === 1 ? " day" : " days") + " · " + orders + (orders === 1 ? " order" : " orders") + " · " + money(grand) + " in total"
+      : "";
+
+    isos.forEach(function (iso) { box.appendChild(dayBlock(s.days[iso])); });
+
+    if (activeK) {
+      var again = box.querySelector('[data-k="' + activeK + '"]');
+      if (again) {
+        again.focus();
+        if (selStart !== null && again.setSelectionRange) {
+          try { again.setSelectionRange(selStart, selEnd); } catch (e) {}
+        }
+      }
+    }
+  }
+
+  function dayBlock(day) {
+    var t = dayTotals(day);
+    var block = document.createElement("div");
+    block.className = "dayblock";
+
+    var head = document.createElement("div");
+    head.className = "dayhead";
+    var left = document.createElement("div");
+    var name = document.createElement("div");
+    name.className = "dayname";
+    name.textContent = longDate(day.date);
+    var meta = document.createElement("div");
+    meta.className = "daymeta";
+    var tag = document.createElement("span");
+    tag.className = "tag " + (day.closed ? "closed" : "open");
+    tag.textContent = day.closed ? "Closed" : "Open";
+    meta.appendChild(tag);
+    meta.appendChild(document.createTextNode(" " + t.orderCount + (t.orderCount === 1 ? " order" : " orders") +
+      (day.closed && day.closedAt ? " · closed " + clockOf(day.closedAt) : "")));
+    left.appendChild(name); left.appendChild(meta);
+    var total = document.createElement("div");
+    total.className = "daytotal";
+    total.textContent = money(t.dueC);
+    head.appendChild(left); head.appendChild(total);
+    block.appendChild(head);
+
+    var acts = document.createElement("div");
+    acts.className = "dayacts";
+    if (day.closed) acts.appendChild(btn("Reopen day", "reopen-day", { "data-day": day.date }));
+    else acts.appendChild(btn("Close day", "close-day", { "data-day": day.date }));
+    acts.appendChild(btn("Add order", "add-order", { "data-day": day.date }, ""));
+    block.appendChild(acts);
+
+    if (!day.orders.length) {
+      var e = document.createElement("div");
+      e.className = "empty";
+      e.textContent = "No orders on this day.";
+      block.appendChild(e);
+    }
+    day.orders.forEach(function (order) { block.appendChild(orderCard(day, order)); });
+    return block;
+  }
+
+  function orderCard(day, order) {
+    var t = orderTotals(order);
+    var card = document.createElement("div");
+    card.className = "ordercard";
+
+    var head = document.createElement("div");
+    head.className = "ordhead";
+    var lab = document.createElement("div");
+    lab.className = "lab";
+    lab.textContent = "Order name";
+    var meta = document.createElement("div");
+    meta.className = "daymeta";
+    meta.textContent = t.itemCount + (t.itemCount === 1 ? " item" : " items");
+    head.appendChild(lab); head.appendChild(meta);
+    card.appendChild(head);
+
+    var nameInput = inputEl({
+      "data-k": "order:" + order.id + ":name",
+      "data-kind": "order", "data-day": day.date, "data-order": order.id, "data-field": "name"
+    }, order.name);
+    nameInput.className = "sm n";
+    card.appendChild(nameInput);
+
+    (order.items || []).forEach(function (it) {
+      var row = document.createElement("div");
+      row.className = "itemrow";
+      var nInp = inputEl({
+        "data-k": "item:" + it.id + ":name",
+        "data-kind": "item", "data-day": day.date, "data-order": order.id, "data-item": it.id, "data-field": "name"
+      }, it.name);
+      nInp.className = "sm n";
+      nInp.setAttribute("aria-label", "Product name");
+      row.appendChild(nInp);
+      var p = inputEl({
+        "data-k": "item:" + it.id + ":price",
+        "data-kind": "item", "data-day": day.date, "data-order": order.id, "data-item": it.id, "data-field": "price"
+      }, money(centsOf(it.price)));
+      p.className = "sm p";
+      p.setAttribute("aria-label", "Price");
+      var q = inputEl({
+        "data-k": "item:" + it.id + ":qty",
+        "data-kind": "item", "data-day": day.date, "data-order": order.id, "data-item": it.id, "data-field": "qty"
+      }, String(it.qty));
+      q.className = "sm q";
+      q.setAttribute("aria-label", "Quantity");
+      row.appendChild(p); row.appendChild(q);
+      var x = document.createElement("button");
+      x.type = "button";
+      x.className = "x";
+      x.setAttribute("data-act", "del-item");
+      x.setAttribute("data-day", day.date);
+      x.setAttribute("data-order", order.id);
+      x.setAttribute("data-item", it.id);
+      x.setAttribute("aria-label", "Delete item");
+      x.textContent = "×";
+      row.appendChild(x);
+      card.appendChild(row);
+
+      var calc = document.createElement("div");
+      calc.className = "itemcalc";
+      calc.textContent = money(centsOf(it.price)) + " x " + it.qty + " = " + money(centsOf(it.price) * it.qty);
+      card.appendChild(calc);
+    });
+
+    var totals = document.createElement("div");
+    totals.className = "ordtotals";
+    function trow(label, value, cls) {
+      var r = document.createElement("div");
+      r.className = "trow" + (cls ? " " + cls : "");
+      var l = document.createElement("span"); l.textContent = label;
+      var v = document.createElement("span"); v.textContent = value;
+      r.appendChild(l); r.appendChild(v);
+      totals.appendChild(r);
+    }
+    trow("Subtotal", money(t.subtotalC));
+    trow("Discount", money(t.discountC) + (t.rate ? " (" + t.rate + "%)" : " (none)"));
+    trow("Amount due", money(t.dueC), "due");
+    card.appendChild(totals);
+
+    var acts = document.createElement("div");
+    acts.className = "dayacts";
+    acts.appendChild(btn("Add item", "add-item", { "data-day": day.date, "data-order": order.id }));
+    acts.appendChild(btn("Delete order", "del-order", { "data-day": day.date, "data-order": order.id }, "danger"));
+    card.appendChild(acts);
+    return card;
+  }
+
+  /* ---------- edits ---------- */
+
+  function adminError(msg) {
+    var e = el("adminError");
+    e.textContent = msg || "";
+    window.clearTimeout(e._t);
+    if (msg) e._t = window.setTimeout(function () { e.textContent = ""; }, 5000);
+  }
+
+  function commitField(inp) {
+    var kind = inp.getAttribute("data-kind");
+    var iso = inp.getAttribute("data-day");
+    var orderId = inp.getAttribute("data-order");
+    var itemId = inp.getAttribute("data-item");
+    var field = inp.getAttribute("data-field");
+    var value = inp.value;
+    var problem = null;
+
+    mutate(function (s) {
+      var day = s.days[iso];
+      if (!day) { problem = "That day is gone."; return; }
+      var order = day.orders.filter(function (o) { return o.id === orderId; })[0];
+      if (!order) { problem = "That order is gone."; return; }
+      if (kind === "order") {
+        order.name = value;
+        order.updatedAt = nowIso();
+        return;
+      }
+      var item = order.items.filter(function (it) { return it.id === itemId; })[0];
+      if (!item) { problem = "That item is gone."; return; }
+      if (field === "name") { item.name = value; }
+      else if (field === "price") {
+        var raw = normalizeNum(value);
+        var n = Number(raw);
+        if (raw === "" || !isFinite(n) || n < 0) { problem = "Price must be 0 or more, like 12.50."; return; }
+        item.price = round2(n);
+      } else if (field === "qty") {
+        var rawQ = normalizeNum(value);
+        var q = Number(rawQ);
+        if (rawQ === "" || !isFinite(q) || Math.floor(q) !== q || q < 1) { problem = "Quantity must be a whole number, 1 or more."; return; }
+        item.qty = q;
+      }
+      order.updatedAt = nowIso();
+    });
+
+    if (problem) adminError(problem);
+    return !problem;
+  }
+
+  el("daysList").addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== "INPUT") return;
+    if (t.getAttribute("data-field") !== "name") return;
+    window.clearTimeout(t._t);
+    t._t = window.setTimeout(function () { if (commitField(t)) renderAll(); }, 400);
+  });
+
+  el("daysList").addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== "INPUT") return;
+    var f = t.getAttribute("data-field");
+    if (f !== "price" && f !== "qty") return;
+    commitField(t);
+    renderAll();
+  });
+
+  el("daysList").addEventListener("blur", function (e) {
+    var t = e.target;
+    if (t && t.tagName === "INPUT" && t.getAttribute("data-field") === "name") {
+      window.clearTimeout(t._t);
+      if (commitField(t)) renderAll();
+    }
+  }, true);
+
+  el("daysList").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("button[data-act]") : null;
+    if (!b) return;
+    var act = b.getAttribute("data-act");
+    var iso = b.getAttribute("data-day");
+    var orderId = b.getAttribute("data-order");
+    var itemId = b.getAttribute("data-item");
+
+    if (act === "reopen-day") {
+      mutate(function (s) { var d = ensureDay(s, iso); d.closed = false; d.closedAt = null; });
+      renderAll();
+      flash(el("flash"), shortDate(iso) + " reopened. It is editable again.");
+      return;
+    }
+    if (act === "close-day") {
+      if (!window.confirm("Close " + longDate(iso) + "? It becomes read-only on the cashier page.")) return;
+      mutate(function (s) { var d = ensureDay(s, iso); d.closed = true; d.closedAt = nowIso(); });
+      renderAll();
+      flash(el("flash"), shortDate(iso) + " closed.");
+      return;
+    }
+    if (act === "add-order") {
+      mutate(function (s) { var d = ensureDay(s, iso); d.orders.push({ id: newId("ord"), name: "", items: [], createdAt: nowIso(), updatedAt: nowIso() }); });
+      renderAll();
+      flash(el("flash"), "Empty order added to " + shortDate(iso) + ".");
+      return;
+    }
+    if (act === "del-order") {
+      if (!window.confirm("Delete this order from " + shortDate(iso) + "? This cannot be undone.")) return;
+      mutate(function (s) {
+        var d = s.days[iso];
+        if (!d) return;
+        d.orders = d.orders.filter(function (o) { return o.id !== orderId; });
+      });
+      renderAll();
+      flash(el("flash"), "Order deleted.");
+      return;
+    }
+    if (act === "add-item") {
+      mutate(function (s) {
+        var d = s.days[iso];
+        if (!d) return;
+        var o = d.orders.filter(function (x) { return x.id === orderId; })[0];
+        if (!o) return;
+        o.items.push({ id: newId("itm"), name: "", price: 0, qty: 1 });
+        o.updatedAt = nowIso();
+      });
+      renderAll();
+      return;
+    }
+    if (act === "del-item") {
+      mutate(function (s) {
+        var d = s.days[iso];
+        if (!d) return;
+        var o = d.orders.filter(function (x) { return x.id === orderId; })[0];
+        if (!o) return;
+        o.items = o.items.filter(function (it) { return it.id !== itemId; });
+        o.updatedAt = nowIso();
+      });
+      renderAll();
+      flash(el("flash"), "Item deleted.");
+      return;
+    }
+  });
+
+  onStoreChange(function () { renderAll(); });
+
+  if (readCode()) showGate("enter"); else showGate("set");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbfaf7">
+<title>Calendar</title>
+<style>
+  :root{
+    --bg:#fbfaf7;
+    --ink:#1b1a18;
+    --muted:#8b857d;
+    --line:#e7e2da;
+    --soft:#f2eee7;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; }
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{ max-width:520px; margin:0 auto; padding:20px 18px 44px; }
+  h1,h2{ font-family:Georgia,"Iowan Old Style","Times New Roman",serif; font-weight:400; margin:0; }
+  button{ font-family:inherit; }
+
+  .monthbar{ display:flex; align-items:center; gap:4px; }
+  .navbtn{
+    width:42px; height:42px; flex:0 0 auto; border:0; border-radius:50%;
+    background:transparent; color:var(--ink); font-size:22px; line-height:1;
+    cursor:pointer; padding:0;
+  }
+  .navbtn:active{ background:var(--soft); }
+  #monthTitle{ flex:1 1 auto; text-align:center; font-size:26px; letter-spacing:.2px; }
+  .subbar{ display:flex; justify-content:center; margin-top:2px; }
+  .linkbtn{
+    border:0; background:none; color:var(--muted); font-size:13px;
+    text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:5px 10px;
+  }
+
+  .weekdays{ display:grid; grid-template-columns:repeat(7,1fr); margin-top:16px; }
+  .weekdays span{
+    text-align:center; font-size:11px; letter-spacing:.08em; text-transform:uppercase;
+    color:var(--muted); padding-bottom:6px;
+  }
+  .grid{ display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+  .cell{
+    position:relative; aspect-ratio:1/1; min-height:44px; border:0; background:transparent; border-radius:12px;
+    display:flex; align-items:center; justify-content:center; padding:0;
+    font:inherit; font-size:15px; color:var(--ink); cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .cell.out{ color:#c6bfb5; }
+  .cell.sel{ background:var(--soft); }
+  .cell .num{
+    width:32px; height:32px; display:flex; align-items:center; justify-content:center;
+    border-radius:50%; font-variant-numeric:tabular-nums;
+  }
+  .cell.today .num{ background:var(--ink); color:#fff; }
+  .dot{
+    position:absolute; bottom:5px; left:50%; transform:translateX(-50%);
+    width:4px; height:4px; border-radius:50%; background:#b0a89d;
+  }
+  .cell.today .dot{ background:#6f6961; }
+
+  .day{ margin-top:24px; border-top:1px solid var(--line); padding-top:18px; }
+  #dayTitle{ font-size:19px; }
+  .list{ list-style:none; margin:12px 0 0; padding:0; }
+  .item{
+    display:grid; grid-template-columns:64px 1fr; gap:10px;
+    padding:13px 0; border-bottom:1px solid var(--line);
+  }
+  .item:first-child{ border-top:1px solid var(--line); }
+  .item.editing{ position:relative; }
+  .item.editing::before{
+    content:""; position:absolute; left:-10px; top:9px; bottom:9px; width:2px;
+    background:var(--ink); border-radius:2px;
+  }
+  .time{ color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; padding-top:1px; }
+  .ed{
+    font-size:10px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink);
+    margin-top:6px;
+  }
+  .ttl{ font-size:16px; line-height:1.35; }
+  .notes{ color:var(--muted); font-size:14px; white-space:pre-wrap; margin-top:3px; }
+  .txt{ unicode-bidi:plaintext; text-align:start; }
+  .acts{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; margin-top:9px; }
+  .acts button{
+    border:0; background:none; padding:0; font:inherit; font-size:13px; color:var(--ink);
+    text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+  }
+  .acts .primary{
+    text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:6px 12px;
+  }
+  .acts .danger{ color:#9a3412; }
+  .empty{ color:var(--muted); font-size:14px; padding:16px 0; border-bottom:1px solid var(--line); }
+
+  form{ margin-top:22px; display:grid; gap:13px; }
+  .field label{
+    display:block; font-size:11px; letter-spacing:.07em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:5px;
+  }
+  input,textarea{
+    width:100%; font:inherit; font-size:16px; color:var(--ink); background:#fff;
+    border:1px solid var(--line); border-radius:11px; padding:11px 12px;
+    -webkit-appearance:none; appearance:none;
+  }
+  textarea{ resize:vertical; min-height:62px; line-height:1.45; }
+  input:focus,textarea:focus{ outline:2px solid #ded7cb; outline-offset:1px; border-color:#cfc7ba; }
+  .formrow{ display:grid; grid-template-columns:132px 1fr; gap:12px; }
+  .formactions{ display:flex; gap:10px; margin-top:2px; }
+  .btn{
+    border:1px solid var(--ink); background:var(--ink); color:#fff; font-size:15px;
+    padding:12px 18px; border-radius:11px; cursor:pointer;
+  }
+  .btn.ghost{ background:transparent; color:var(--ink); border-color:var(--line); }
+  .btn:active{ opacity:.85; }
+
+  .foot{ margin-top:28px; padding-top:18px; border-top:1px solid var(--line); }
+  #monthIcs{ width:100%; }
+  #monthIcs[disabled]{ opacity:.4; cursor:default; }
+  .hint{ color:var(--muted); font-size:12px; margin:9px 0 0; line-height:1.45; }
+
+  .toast{
+    position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+    background:var(--ink); color:#fff; font-size:13px; padding:9px 15px; border-radius:999px;
+    opacity:0; pointer-events:none; transition:opacity .18s ease; max-width:88vw; text-align:center;
+  }
+  .toast.on{ opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="monthbar">
+    <button class="navbtn" id="prevMonth" aria-label="Previous month">&lsaquo;</button>
+    <h1 id="monthTitle">&nbsp;</h1>
+    <button class="navbtn" id="nextMonth" aria-label="Next month">&rsaquo;</button>
+  </div>
+  <div class="subbar">
+    <button class="linkbtn" id="todayBtn">Today</button>
+  </div>
+
+  <div class="weekdays" aria-hidden="true">
+    <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+  </div>
+  <div class="grid" id="grid" role="group" aria-label="Month"></div>
+
+  <section class="day">
+    <h2 id="dayTitle">&nbsp;</h2>
+    <ul class="list" id="dayList"></ul>
+
+    <form id="form" autocomplete="off">
+      <div class="formrow">
+        <div class="field">
+          <label for="fTime">Time</label>
+          <input id="fTime" type="time" step="60" required>
+        </div>
+        <div class="field">
+          <label for="fTitle">Title</label>
+          <input id="fTitle" type="text" dir="auto" placeholder="Dentist" maxlength="120">
+        </div>
+      </div>
+      <div class="field">
+        <label for="fNotes">Notes (optional)</label>
+        <textarea id="fNotes" dir="auto" rows="2" maxlength="800" placeholder="Anything to remember"></textarea>
+      </div>
+      <div class="formactions">
+        <button class="btn" type="submit" id="submitBtn">Add appointment</button>
+        <button class="btn ghost" type="button" id="cancelEdit" hidden>Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="foot">
+    <button class="btn ghost" id="monthIcs">Download month as .ics</button>
+    <p class="hint">Each appointment also has “Add to my calendar”, which downloads an .ics file you can open in the iPhone or Google calendar.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'appointments.v1';
+  var BROKEN_KEY = 'appointments.v1.broken';
+
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+  var state = { appointments: [] };
+  var view = { year: 0, month: 0 };
+  var selected = '';      // 'YYYY-MM-DD'
+  var editingId = null;
+  var confirmingDeleteId = null;
+
+  /* ---------- helpers ---------- */
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+  function parseYmd(s) {
+    var p = String(s || '').split('-');
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  }
+
+  function todayStr() { return ymd(new Date()); }
+
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'a-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function sortKey(a) { return (a.date || '') + 'T' + (a.time || '00:00'); }
+
+  function byDateTime(a, b) { return sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0; }
+
+  function fmtTime(t) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+    if (!m) return String(t || '');
+    var h = Number(m[1]), min = m[2], ap = h < 12 ? 'AM' : 'PM';
+    var h12 = h % 12; if (h12 === 0) h12 = 12;
+    return h12 + ':' + min + ' ' + ap;
+  }
+
+  function longDate(dateStr) {
+    var d = parseYmd(dateStr);
+    return DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  }
+
+  /* ---------- storage ---------- */
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { return []; }
+    if (!raw) return [];
+    try {
+      var parsed = JSON.parse(raw);
+      var list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.appointments) ? parsed.appointments : []);
+      return list.filter(function (a) {
+        return a && typeof a === 'object' && typeof a.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.date);
+      }).map(function (a) {
+        return {
+          id: String(a.id || newId()),
+          date: a.date,
+          time: /^\d{1,2}:\d{2}$/.test(a.time) ? (a.time.length === 4 ? '0' + a.time : a.time) : '09:00',
+          title: String(a.title == null ? '' : a.title),
+          notes: String(a.notes == null ? '' : a.notes),
+          createdAt: a.createdAt || new Date().toISOString()
+        };
+      });
+    } catch (e) {
+      // keep whatever was there instead of silently overwriting it
+      try { localStorage.setItem(BROKEN_KEY, raw); } catch (e2) {}
+      return [];
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, appointments: state.appointments }));
+    } catch (e) {
+      toast('Could not save on this device.');
+    }
+  }
+
+  /* ---------- ics ---------- */
+
+  function icsEscape(s) {
+    return String(s == null ? '' : s)
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\r\n|\r|\n/g, '\\n');
+  }
+
+  function utf8Len(str) {
+    var n = 0;
+    for (var i = 0; i < str.length; i++) {
+      var c = str.charCodeAt(i);
+      if (c < 0x80) n += 1;
+      else if (c < 0x800) n += 2;
+      else if (c >= 0xD800 && c <= 0xDBFF) { n += 4; i++; }
+      else n += 3;
+    }
+    return n;
+  }
+
+  function foldLine(line) {
+    if (utf8Len(line) <= 75) return line;
+    var out = [], cur = '', curLen = 0, first = true;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      var c = line.charCodeAt(i);
+      var chLen = c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xD800 && c <= 0xDBFF) ? 4 : 3;
+      if (c >= 0xD800 && c <= 0xDBFF && i + 1 < line.length) { ch = line.substr(i, 2); i++; }
+      var limit = first ? 75 : 74; // continuation lines start with a space that counts
+      if (curLen + chLen > limit) {
+        out.push((first ? '' : ' ') + cur);
+        first = false; cur = ''; curLen = 0;
+      }
+      cur += ch; curLen += chLen;
+    }
+    if (cur) out.push((first ? '' : ' ') + cur);
+    return out.join('\r\n');
+  }
+
+  function icsLocal(dateStr, timeStr) {
+    return String(dateStr).replace(/-/g, '') + 'T' + String(timeStr).replace(':', '') + '00';
+  }
+
+  function icsEnd(dateStr, timeStr) {
+    var d = parseYmd(dateStr);
+    var p = String(timeStr).split(':');
+    d.setHours(Number(p[0]), Number(p[1]) + 60, 0, 0);
+    return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
+  }
+
+  function dtstamp() {
+    var d = new Date();
+    return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + 'T' +
+      pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
+  }
+
+  function eventLines(a) {
+    var lines = [
+      'BEGIN:VEVENT',
+      'UID:' + a.id + '@appointments',
+      'DTSTAMP:' + dtstamp(),
+      'DTSTART:' + icsLocal(a.date, a.time),
+      'DTEND:' + icsEnd(a.date, a.time),
+      'SUMMARY:' + icsEscape((a.title || '').trim() || 'Appointment')
+    ];
+    if ((a.notes || '').trim()) lines.push('DESCRIPTION:' + icsEscape(a.notes.trim()));
+    lines.push('END:VEVENT');
+    return lines;
+  }
+
+  function buildICS(list, calName) {
+    var lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Appointments//Calendar 1.0//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH'
+    ];
+    if (calName) lines.push('X-WR-CALNAME:' + icsEscape(calName));
+    list.slice().sort(byDateTime).forEach(function (a) {
+      lines = lines.concat(eventLines(a));
+    });
+    lines.push('END:VCALENDAR');
+    return lines.map(foldLine).join('\r\n') + '\r\n';
+  }
+
+  function downloadICS(filename, text) {
+    var blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 4000);
+  }
+
+  /* ---------- toast ---------- */
+
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 2600);
+  }
+
+  /* ---------- render ---------- */
+
+  var gridEl = document.getElementById('grid');
+  var monthTitleEl = document.getElementById('monthTitle');
+  var dayTitleEl = document.getElementById('dayTitle');
+  var listEl = document.getElementById('dayList');
+  var formEl = document.getElementById('form');
+  var timeEl = document.getElementById('fTime');
+  var titleEl = document.getElementById('fTitle');
+  var notesEl = document.getElementById('fNotes');
+  var submitBtn = document.getElementById('submitBtn');
+  var cancelBtn = document.getElementById('cancelEdit');
+  var monthIcsBtn = document.getElementById('monthIcs');
+
+  function countFor(dateStr) {
+    var n = 0;
+    for (var i = 0; i < state.appointments.length; i++) if (state.appointments[i].date === dateStr) n++;
+    return n;
+  }
+
+  function renderCalendar() {
+    var t = todayStr();
+    monthTitleEl.textContent = MONTHS[view.month] + ' ' + view.year;
+
+    var first = new Date(view.year, view.month, 1);
+    var start = new Date(view.year, view.month, 1 - first.getDay());
+    var frag = document.createDocumentFragment();
+
+    for (var i = 0; i < 42; i++) {
+      var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+      var ds = ymd(d);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell';
+      btn.setAttribute('data-date', ds);
+      if (d.getMonth() !== view.month) btn.className += ' out';
+      if (ds === t) btn.className += ' today';
+      if (ds === selected) btn.className += ' sel';
+      btn.setAttribute('aria-label', longDate(ds) + (countFor(ds) ? ', ' + countFor(ds) + ' appointment(s)' : ''));
+      if (ds === selected) btn.setAttribute('aria-current', 'date');
+
+      var num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = String(d.getDate());
+      btn.appendChild(num);
+
+      if (countFor(ds) > 0) {
+        var dot = document.createElement('span');
+        dot.className = 'dot';
+        btn.appendChild(dot);
+      }
+      frag.appendChild(btn);
+    }
+    gridEl.textContent = '';
+    gridEl.appendChild(frag);
+  }
+
+  function renderDay() {
+    dayTitleEl.textContent = longDate(selected) + (selected === todayStr() ? ' · Today' : '');
+    var items = state.appointments.filter(function (a) { return a.date === selected; }).sort(byDateTime);
+    listEl.textContent = '';
+
+    if (!items.length) {
+      var p = document.createElement('li');
+      p.className = 'empty';
+      p.textContent = 'No appointments for this day.';
+      listEl.appendChild(p);
+      return;
+    }
+
+    items.forEach(function (a) {
+      var li = document.createElement('li');
+      li.className = 'item' + (editingId === a.id ? ' editing' : '');
+      li.setAttribute('data-id', a.id);
+
+      var time = document.createElement('div');
+      time.className = 'time';
+      time.textContent = fmtTime(a.time);
+      if (editingId === a.id) {
+        var ed = document.createElement('div');
+        ed.className = 'ed';
+        ed.textContent = 'Editing';
+        time.appendChild(ed);
+      }
+
+      var body = document.createElement('div');
+
+      var ttl = document.createElement('div');
+      ttl.className = 'ttl txt';
+      ttl.dir = 'auto';
+      ttl.textContent = a.title || '(no title)';
+      body.appendChild(ttl);
+
+      if ((a.notes || '').trim()) {
+        var notes = document.createElement('div');
+        notes.className = 'notes txt';
+        notes.dir = 'auto';
+        notes.textContent = a.notes;
+        body.appendChild(notes);
+      }
+
+      var acts = document.createElement('div');
+      acts.className = 'acts';
+
+      if (confirmingDeleteId === a.id) {
+        var yes = document.createElement('button');
+        yes.type = 'button';
+        yes.className = 'danger';
+        yes.setAttribute('data-act', 'delete-confirm');
+        yes.textContent = 'Delete for good';
+        var no = document.createElement('button');
+        no.type = 'button';
+        no.setAttribute('data-act', 'delete-cancel');
+        no.textContent = 'Keep';
+        acts.appendChild(yes);
+        acts.appendChild(no);
+      } else {
+        var ics = document.createElement('button');
+        ics.type = 'button';
+        ics.className = 'primary';
+        ics.setAttribute('data-act', 'ics');
+        ics.textContent = 'Add to my calendar';
+
+        var edit = document.createElement('button');
+        edit.type = 'button';
+        edit.setAttribute('data-act', 'edit');
+        edit.textContent = 'Edit';
+
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.setAttribute('data-act', 'delete');
+        del.textContent = 'Delete';
+
+        acts.appendChild(ics);
+        acts.appendChild(edit);
+        acts.appendChild(del);
+      }
+
+      body.appendChild(acts);
+      li.appendChild(time);
+      li.appendChild(body);
+      listEl.appendChild(li);
+    });
+  }
+
+  function renderFooter() {
+    var inMonth = state.appointments.filter(function (a) {
+      var d = parseYmd(a.date);
+      return d.getFullYear() === view.year && d.getMonth() === view.month;
+    });
+    monthIcsBtn.disabled = inMonth.length === 0;
+    monthIcsBtn.textContent = inMonth.length
+      ? 'Download ' + MONTHS[view.month] + ' as .ics (' + inMonth.length + ')'
+      : 'Download month as .ics';
+  }
+
+  function render() {
+    renderCalendar();
+    renderDay();
+    renderFooter();
+  }
+
+  /* ---------- form ---------- */
+
+  function defaultTime() {
+    if (selected === todayStr()) {
+      var now = new Date();
+      var m = now.getMinutes() < 30 ? 30 : 0;
+      var h = now.getHours() + (now.getMinutes() < 30 ? 0 : 1);
+      if (h > 23) h = 23;
+      return pad(h) + ':' + pad(m);
+    }
+    return '09:00';
+  }
+
+  function setEditMode(a) {
+    editingId = a ? a.id : null;
+    confirmingDeleteId = null;
+    if (a) {
+      timeEl.value = a.time;
+      titleEl.value = a.title;
+      notesEl.value = a.notes || '';
+      submitBtn.textContent = 'Save changes';
+      cancelBtn.hidden = false;
+      formEl.scrollIntoView({ block: 'center' });
+      titleEl.focus();
+    } else {
+      timeEl.value = defaultTime();
+      titleEl.value = '';
+      notesEl.value = '';
+      submitBtn.textContent = 'Add appointment';
+      cancelBtn.hidden = true;
+    }
+  }
+
+  formEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var time = (timeEl.value || '').slice(0, 5);
+    var title = (titleEl.value || '').trim();
+    var notes = notesEl.value || '';
+
+    if (!/^\d{1,2}:\d{2}$/.test(time)) { toast('Pick a time.'); timeEl.focus(); return; }
+    if (!title) { toast('Add a title.'); titleEl.focus(); return; }
+
+    if (editingId) {
+      var found = null;
+      state.appointments.forEach(function (a) { if (a.id === editingId) found = a; });
+      if (found) {
+        found.time = time; found.title = title; found.notes = notes;
+        save();
+        toast('Saved.');
+      }
+      setEditMode(null);
+      render();
+    } else {
+      state.appointments.push({
+        id: newId(), date: selected, time: time, title: title, notes: notes,
+        createdAt: new Date().toISOString()
+      });
+      save();
+      setEditMode(null);
+      render();
+      toast('Appointment added.');
+    }
+  });
+
+  cancelBtn.addEventListener('click', function () {
+    setEditMode(null);
+    render();
+  });
+
+  /* ---------- list actions ---------- */
+
+  listEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    var li = btn.closest('li[data-id]');
+    if (!li) return;
+    var id = li.getAttribute('data-id');
+    var a = null;
+    state.appointments.forEach(function (x) { if (x.id === id) a = x; });
+    if (!a) return;
+
+    var act = btn.getAttribute('data-act');
+
+    if (act === 'ics') {
+      downloadICS('appointment-' + a.date + '-' + a.time.replace(':', '') + '.ics', buildICS([a], 'Appointment'));
+      toast('Downloaded .ics for “' + (a.title || 'Appointment') + '”.');
+      return;
+    }
+    if (act === 'edit') {
+      setEditMode(a);
+      render();
+      return;
+    }
+    if (act === 'delete') {
+      confirmingDeleteId = id;
+      renderDay();
+      return;
+    }
+    if (act === 'delete-cancel') {
+      confirmingDeleteId = null;
+      renderDay();
+      return;
+    }
+    if (act === 'delete-confirm') {
+      state.appointments = state.appointments.filter(function (x) { return x.id !== id; });
+      confirmingDeleteId = null;
+      if (editingId === id) setEditMode(null);
+      save();
+      render();
+      toast('Deleted.');
+    }
+  });
+
+  /* ---------- calendar navigation ---------- */
+
+  gridEl.addEventListener('click', function (e) {
+    var cell = e.target.closest('button.cell');
+    if (!cell) return;
+    var ds = cell.getAttribute('data-date');
+    if (!ds) return;
+    selected = ds;
+    var d = parseYmd(ds);
+    if (d.getMonth() !== view.month || d.getFullYear() !== view.year) {
+      view.year = d.getFullYear();
+      view.month = d.getMonth();
+    }
+    setEditMode(null);
+    render();
+  });
+
+  function shiftMonth(delta) {
+    var d = new Date(view.year, view.month + delta, 1);
+    view.year = d.getFullYear();
+    view.month = d.getMonth();
+    var selDate = parseYmd(selected);
+    if (selDate.getFullYear() !== view.year || selDate.getMonth() !== view.month) {
+      var t = new Date();
+      selected = (t.getFullYear() === view.year && t.getMonth() === view.month)
+        ? ymd(t)
+        : ymd(new Date(view.year, view.month, 1));
+    }
+    setEditMode(null);
+    render();
+  }
+
+  document.getElementById('prevMonth').addEventListener('click', function () { shiftMonth(-1); });
+  document.getElementById('nextMonth').addEventListener('click', function () { shiftMonth(1); });
+  document.getElementById('todayBtn').addEventListener('click', function () {
+    var t = new Date();
+    view.year = t.getFullYear();
+    view.month = t.getMonth();
+    selected = ymd(t);
+    setEditMode(null);
+    render();
+  });
+
+  monthIcsBtn.addEventListener('click', function () {
+    var inMonth = state.appointments.filter(function (a) {
+      var d = parseYmd(a.date);
+      return d.getFullYear() === view.year && d.getMonth() === view.month;
+    });
+    if (!inMonth.length) return;
+    var name = MONTHS[view.month] + ' ' + view.year;
+    downloadICS('appointments-' + view.year + '-' + pad(view.month + 1) + '.ics', buildICS(inMonth, name));
+    toast('Downloaded ' + inMonth.length + ' appointment(s).');
+  });
+
+  /* ---------- other tabs ---------- */
+
+  window.addEventListener('storage', function (e) {
+    if (e.key === STORE_KEY || e.key === null) {
+      state.appointments = load();
+      render();
+    }
+  });
+
+  /* ---------- boot ---------- */
+
+  function boot() {
+    state.appointments = load();
+    var t = new Date();
+    view.year = t.getFullYear();
+    view.month = t.getMonth();
+    selected = ymd(t);
+    timeEl.value = defaultTime();
+    render();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
