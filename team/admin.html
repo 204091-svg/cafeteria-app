@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة المواعيد</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#262b36;--txt:#eef1f6;--dim:#98a2b3;--acc:#22c55e;--bad:#ef4444}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6}
+  .wrap{max-width:760px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:24px;margin:8px 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px}
+  input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#0d1017;color:var(--txt);font:inherit;font-size:16px;letter-spacing:4px;text-align:center}
+  input:focus{outline:none;border-color:var(--acc)}
+  button{padding:12px 18px;border:0;border-radius:10px;font:inherit;font-weight:700;cursor:pointer}
+  .primary{background:var(--acc);color:#06210f;width:100%;margin-top:14px;font-size:16px}
+  .ok{background:var(--acc);color:#06210f}
+  .del{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+  .row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .who{font-weight:700}
+  .meta{color:var(--dim);font-size:13px;direction:ltr;text-align:right;unicode-bidi:plaintext}
+  .acts{display:flex;gap:8px;flex-shrink:0}
+  .msg{margin-top:12px;font-size:14px;color:#fca5a5;display:none}
+  .msg.show{display:block}
+  .empty{color:var(--dim);font-size:14px}
+  h2{font-size:17px;margin:0 0 4px}
+  .count{color:var(--dim);font-size:13px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>إدارة المواعيد</h1>
+
+  <div class="card" id="gate">
+    <div style="font-size:14px;color:var(--dim);margin-bottom:12px">اكتب الباسكود</div>
+    <input id="pass" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+    <button class="primary" id="enter">دخول</button>
+    <div class="msg" id="err">الباسكود غلط</div>
+  </div>
+
+  <div id="panel" style="display:none">
+    <div class="card">
+      <h2>طلبات مستنية الموافقة</h2>
+      <div class="count" id="pc"></div>
+      <div id="pending"></div>
+    </div>
+    <div class="card">
+      <h2>المواعيد المؤكدة</h2>
+      <div class="count" id="ac"></div>
+      <div id="approved"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://faihiacenzctbzipgonk.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZhaWhpYWNlbnpjdGJ6aXBnb25rIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDUzNDEsImV4cCI6MjExMzUyMTM0MX0.As3ySFptN9kze0QaNwwgxGdc-d_fqB3ahaunjPDo1Mg";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let pass = "";
+const gate = document.getElementById("gate");
+const panel = document.getElementById("panel");
+const err = document.getElementById("err");
+
+document.getElementById("enter").addEventListener("click", async () => {
+  pass = document.getElementById("pass").value.trim();
+  err.classList.remove("show");
+  const { error } = await db.rpc("list_pending", { p_pass: pass });
+  if (error) { err.classList.add("show"); return; }
+  gate.style.display = "none";
+  panel.style.display = "block";
+  refresh();
+});
+
+async function refresh(){
+  const p = await db.rpc("list_pending", { p_pass: pass });
+  if (p.error) return;
+  render("pending", p.data, true);
+
+  const a = await db.from("appointments").select("*").eq("status","approved").order("slot");
+  if (!a.error) render("approved", a.data, false);
+}
+
+function render(id, rows, isPending){
+  const box = document.getElementById(id);
+  document.getElementById(isPending ? "pc" : "ac").textContent = (rows ? rows.length : 0) + " ميعاد";
+  if (!rows || !rows.length){ box.innerHTML = '<div class="empty">مفيش حاجة هنا.</div>'; return; }
+  box.innerHTML = rows.map(r => {
+    const d = r.slot ? new Date(r.slot).toLocaleString("ar-EG", {weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}) : "بدون ميعاد";
+    const bits = [r.service, r.note].filter(Boolean).join(" · ");
+    const acts = isPending
+      ? '<button class="ok" data-act="approve" data-id="' + r.id + '">موافقة</button><button class="del" data-act="delete" data-id="' + r.id + '">حذف</button>'
+      : '<button class="del" data-act="delete" data-id="' + r.id + '">حذف</button>';
+    return '<div class="row"><div><div class="who">' + esc(r.name || "بدون اسم") + '</div>' +
+      '<div class="meta">' + esc(r.phone) + '</div>' +
+      '<div class="meta">' + esc(d) + (bits ? ' · ' + esc(bits) : '') + '</div></div>' +
+      '<div class="acts">' + acts + '</div></div>';
+  }).join("");
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  b.disabled = true;
+  const id = b.dataset.id;
+  if (b.dataset.act === "approve") await db.rpc("approve_appointment", { p_id: id, p_pass: pass });
+  else await db.rpc("delete_appointment", { p_id: id, p_pass: pass });
+  refresh();
+});
+
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+setInterval(() => { if (panel.style.display === "block") refresh(); }, 30000);
+</script>
+</body>
+</html>
