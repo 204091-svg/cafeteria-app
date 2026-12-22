@@ -209,7 +209,7 @@ a { color:var(--accent); }
   <div class="empty" id="daysEmpty">No days yet.</div>
 
   <div class="note" style="margin-top:28px">
-    Discount rule: 10% when the subtotal is 200.00 or more, 5% from 100.00 up to 199.99, no discount under 100.00.
+    No discount is applied on its own. The admin sets the discount.
     Entering 0 as the price finishes the order. Everything is saved on this device.
   </div>
   <div class="note" style="margin-top:14px"><a href="https://204091-svg.github.io/cafeteria-app/admin.html">Admin</a></div>
@@ -218,7 +218,7 @@ a { color:var(--accent); }
 <script>
 /* ===== Shared core: storage, money, dates. Identical in index.html and admin.html. ===== */
 var STORE_KEY = "cafeteria_days_v1";
-var STORE_VERSION = 1;
+var STORE_VERSION = 2;
 var CASHIER_UI_KEY = "cafeteria_cashier_ui_v1";
 
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
@@ -281,11 +281,23 @@ function storageWorks() {
   } catch (e) { return false; }
 }
 
-function emptyStore() { return { version: STORE_VERSION, days: {} }; }
+function defaultSettings() { return { discountPct: 0 }; }
+function emptyStore() { return { version: STORE_VERSION, settings: defaultSettings(), days: {} }; }
+
+/* A discount is a percentage of the order's subtotal: 0 to 100, up to two
+   decimals. Nothing is applied on its own - 0 means no discount. */
+function clampPct(v) {
+  var n = Number(v);
+  if (!isFinite(n) || n < 0) n = 0;
+  if (n > 100) n = 100;
+  return Math.round(n * 100) / 100;
+}
+function fmtPct(v) { return String(clampPct(v)); }
 
 function sanitizeStore(data) {
   var s = emptyStore();
   if (!data || typeof data !== "object" || !data.days || typeof data.days !== "object") return s;
+  if (data.settings && typeof data.settings === "object") s.settings.discountPct = clampPct(data.settings.discountPct);
   Object.keys(data.days).forEach(function (k) {
     if (!isISO(k)) return;
     var d = data.days[k];
@@ -315,6 +327,12 @@ function sanitizeStore(data) {
           qty: qty
         });
       });
+      /* Orders saved before the discount became an admin setting keep the
+         rate a closed day was billed at, so a settled day's total never
+         moves. An open day starts with no discount. */
+      order.discountPct = (typeof o.discountPct === "number" && isFinite(o.discountPct))
+        ? clampPct(o.discountPct)
+        : (day.closed ? legacyDiscountRate(order.items) : 0);
       day.orders.push(order);
     });
     s.days[k] = day;
@@ -358,13 +376,23 @@ function findOrder(s, iso, orderId) {
   return null;
 }
 
-/* Discount rule, kept exactly as the original app: 10% from 200.00, 5% from
-   100.00 to 199.99, nothing under 100.00. All money is integer cents here. */
+/* The old automatic rule: 10% from 200.00, 5% from 100.00 to 199.99, nothing
+   under 100.00. Nothing applies it any more; it is only read to keep days that
+   were already closed on the totals they were closed with. */
+function legacyDiscountRate(items) {
+  var subC = 0;
+  (items || []).forEach(function (it) { subC += centsOf(it.price) * (Number(it.qty) || 0); });
+  return subC >= 20000 ? 10 : (subC >= 10000 ? 5 : 0);
+}
+
+/* The discount is the one the admin put on the order. Nothing is applied
+   automatically: an order with no discount pays its subtotal. All money is
+   integer cents here. */
 function orderTotals(order) {
   var subC = 0;
   var items = (order && order.items) || [];
   items.forEach(function (it) { subC += centsOf(it.price) * (Number(it.qty) || 0); });
-  var rate = subC >= 20000 ? 10 : (subC >= 10000 ? 5 : 0);
+  var rate = clampPct(order && order.discountPct);
   var discC = Math.round(subC * rate / 100);
   return { subtotalC: subC, rate: rate, discountC: discC, dueC: subC - discC, itemCount: items.length, unitCount: items.reduce(function (a, it) { return a + (Number(it.qty) || 0); }, 0) };
 }
@@ -701,8 +729,8 @@ function flash(node, msg) {
     var res = mutate(function (s) {
       var day = ensureDay(s, iso);
       var sel = existingId ? day.orders.filter(function (o) { return o.id === existingId; })[0] : null;
-      if (sel && !sel.items.length && !(sel.name || "").trim()) return sel.id;
-      var order = { id: newId("ord"), name: "", items: [], createdAt: nowIso(), updatedAt: nowIso() };
+      if (sel && !sel.items.length && !(sel.name || "").trim()) { sel.discountPct = s.settings.discountPct; return sel.id; }
+      var order = { id: newId("ord"), name: "", items: [], discountPct: s.settings.discountPct, createdAt: nowIso(), updatedAt: nowIso() };
       day.orders.push(order);
       return order.id;
     });

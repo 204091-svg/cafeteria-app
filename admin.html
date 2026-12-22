@@ -117,6 +117,9 @@ ul.items .x { border:1px solid var(--line); background:#fff; color:var(--muted);
 .ordtotals .trow.due span:last-child { color:var(--accent); font-weight:600; }
 .ordtotals span { color:var(--muted); }
 .ordtotals b { color:var(--accent); font-variant-numeric:tabular-nums; }
+.discountrow { display:flex; align-items:center; gap:10px; margin-top:12px; }
+.discountrow .discountlab { margin:0; white-space:nowrap; font-size:12px; }
+.discountrow input { width:92px; flex:0 0 92px; }
 @media (max-width:420px) {
   .itemrow { grid-template-columns:minmax(0,1fr) 68px 34px; row-gap:6px; }
   .itemrow .n { grid-column:1 / -1; }
@@ -185,6 +188,20 @@ a { color:var(--accent); }
     </div>
     <div class="error" id="adminError"></div>
 
+    <h2>Discount</h2>
+    <div class="dayblock">
+      <label for="discountInput">Discount for new orders (%)</label>
+      <input id="discountInput" class="sm" type="text" inputmode="decimal" autocomplete="off" placeholder="0">
+      <div class="actions"><button id="saveDiscountBtn" type="button" class="small">Save discount</button></div>
+      <div class="note" id="discountNow"></div>
+      <div class="note">
+        Nothing is discounted on its own. 0% means the customer pays the subtotal. The value is
+        stamped on each new order; change an order's own discount below to give that order a
+        different rate. Days that are already closed keep the totals they were closed with.
+      </div>
+      <div class="error" id="discountError"></div>
+    </div>
+
     <h2>Days</h2>
     <div id="daysList"></div>
     <div class="empty" id="daysEmpty">No days yet. Add orders on the cashier page.</div>
@@ -196,7 +213,7 @@ a { color:var(--accent); }
 <script>
 /* ===== Shared core: storage, money, dates. Identical in index.html and admin.html. ===== */
 var STORE_KEY = "cafeteria_days_v1";
-var STORE_VERSION = 1;
+var STORE_VERSION = 2;
 var CASHIER_UI_KEY = "cafeteria_cashier_ui_v1";
 
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
@@ -259,11 +276,23 @@ function storageWorks() {
   } catch (e) { return false; }
 }
 
-function emptyStore() { return { version: STORE_VERSION, days: {} }; }
+function defaultSettings() { return { discountPct: 0 }; }
+function emptyStore() { return { version: STORE_VERSION, settings: defaultSettings(), days: {} }; }
+
+/* A discount is a percentage of the order's subtotal: 0 to 100, up to two
+   decimals. Nothing is applied on its own - 0 means no discount. */
+function clampPct(v) {
+  var n = Number(v);
+  if (!isFinite(n) || n < 0) n = 0;
+  if (n > 100) n = 100;
+  return Math.round(n * 100) / 100;
+}
+function fmtPct(v) { return String(clampPct(v)); }
 
 function sanitizeStore(data) {
   var s = emptyStore();
   if (!data || typeof data !== "object" || !data.days || typeof data.days !== "object") return s;
+  if (data.settings && typeof data.settings === "object") s.settings.discountPct = clampPct(data.settings.discountPct);
   Object.keys(data.days).forEach(function (k) {
     if (!isISO(k)) return;
     var d = data.days[k];
@@ -293,6 +322,12 @@ function sanitizeStore(data) {
           qty: qty
         });
       });
+      /* Orders saved before the discount became an admin setting keep the
+         rate a closed day was billed at, so a settled day's total never
+         moves. An open day starts with no discount. */
+      order.discountPct = (typeof o.discountPct === "number" && isFinite(o.discountPct))
+        ? clampPct(o.discountPct)
+        : (day.closed ? legacyDiscountRate(order.items) : 0);
       day.orders.push(order);
     });
     s.days[k] = day;
@@ -336,13 +371,23 @@ function findOrder(s, iso, orderId) {
   return null;
 }
 
-/* Discount rule, kept exactly as the original app: 10% from 200.00, 5% from
-   100.00 to 199.99, nothing under 100.00. All money is integer cents here. */
+/* The old automatic rule: 10% from 200.00, 5% from 100.00 to 199.99, nothing
+   under 100.00. Nothing applies it any more; it is only read to keep days that
+   were already closed on the totals they were closed with. */
+function legacyDiscountRate(items) {
+  var subC = 0;
+  (items || []).forEach(function (it) { subC += centsOf(it.price) * (Number(it.qty) || 0); });
+  return subC >= 20000 ? 10 : (subC >= 10000 ? 5 : 0);
+}
+
+/* The discount is the one the admin put on the order. Nothing is applied
+   automatically: an order with no discount pays its subtotal. All money is
+   integer cents here. */
 function orderTotals(order) {
   var subC = 0;
   var items = (order && order.items) || [];
   items.forEach(function (it) { subC += centsOf(it.price) * (Number(it.qty) || 0); });
-  var rate = subC >= 20000 ? 10 : (subC >= 10000 ? 5 : 0);
+  var rate = clampPct(order && order.discountPct);
   var discC = Math.round(subC * rate / 100);
   return { subtotalC: subC, rate: rate, discountC: discC, dueC: subC - discC, itemCount: items.length, unitCount: items.reduce(function (a, it) { return a + (Number(it.qty) || 0); }, 0) };
 }
@@ -534,9 +579,38 @@ function flash(node, msg) {
     return b;
   }
 
+  function renderDiscount(s) {
+    var inp = el("discountInput");
+    if (document.activeElement !== inp) inp.value = fmtPct(s.settings.discountPct);
+    var pct = s.settings.discountPct;
+    el("discountNow").textContent = pct > 0
+      ? "New orders get " + fmtPct(pct) + "% off."
+      : "No discount on new orders.";
+  }
+
+  el("saveDiscountBtn").addEventListener("click", function () {
+    var raw = normalizeNum(el("discountInput").value);
+    var err = el("discountError");
+    if (raw === "") raw = "0";
+    var n = Number(raw);
+    if (!isFinite(n) || n < 0 || n > 100) {
+      err.textContent = "Use a percentage from 0 to 100, like 10 or 2.5.";
+      return;
+    }
+    var pct = clampPct(n);
+    err.textContent = "";
+    mutate(function (s) { s.settings.discountPct = pct; });
+    el("discountInput").value = fmtPct(pct);
+    renderAll();
+    flash(el("flash"), pct > 0
+      ? "Discount set to " + fmtPct(pct) + "% for new orders."
+      : "Discount removed. New orders have no discount.");
+  });
+
   function renderAll() {
     if (!unlocked) return;
     var s = readStore();
+    renderDiscount(s);
     var isos = usedDays(s);
     var box = el("daysList");
     var active = document.activeElement;
@@ -675,6 +749,22 @@ function flash(node, msg) {
       card.appendChild(calc);
     });
 
+    var drow = document.createElement("div");
+    drow.className = "discountrow";
+    var dlab = document.createElement("label");
+    dlab.className = "discountlab";
+    dlab.setAttribute("for", "disc_" + order.id);
+    dlab.textContent = "Discount %";
+    var dInp = inputEl({
+      "id": "disc_" + order.id,
+      "data-k": "order:" + order.id + ":discountPct",
+      "data-kind": "order", "data-day": day.date, "data-order": order.id, "data-field": "discountPct"
+    }, fmtPct(order.discountPct));
+    dInp.className = "sm d";
+    dInp.setAttribute("aria-label", "Discount percent for this order");
+    drow.appendChild(dlab); drow.appendChild(dInp);
+    card.appendChild(drow);
+
     var totals = document.createElement("div");
     totals.className = "ordtotals";
     function trow(label, value, cls) {
@@ -722,7 +812,15 @@ function flash(node, msg) {
       var order = day.orders.filter(function (o) { return o.id === orderId; })[0];
       if (!order) { problem = "That order is gone."; return; }
       if (kind === "order") {
-        order.name = value;
+        if (field === "discountPct") {
+          var rawD = normalizeNum(value);
+          if (rawD === "") rawD = "0";
+          var d = Number(rawD);
+          if (!isFinite(d) || d < 0 || d > 100) { problem = "Discount must be a percentage from 0 to 100."; return; }
+          order.discountPct = clampPct(d);
+        } else {
+          order.name = value;
+        }
         order.updatedAt = nowIso();
         return;
       }
@@ -759,7 +857,7 @@ function flash(node, msg) {
     var t = e.target;
     if (!t || t.tagName !== "INPUT") return;
     var f = t.getAttribute("data-field");
-    if (f !== "price" && f !== "qty") return;
+    if (f !== "price" && f !== "qty" && f !== "discountPct") return;
     commitField(t);
     renderAll();
   });
@@ -794,7 +892,7 @@ function flash(node, msg) {
       return;
     }
     if (act === "add-order") {
-      mutate(function (s) { var d = ensureDay(s, iso); d.orders.push({ id: newId("ord"), name: "", items: [], createdAt: nowIso(), updatedAt: nowIso() }); });
+      mutate(function (s) { var d = ensureDay(s, iso); d.orders.push({ id: newId("ord"), name: "", items: [], discountPct: s.settings.discountPct, createdAt: nowIso(), updatedAt: nowIso() }); });
       renderAll();
       flash(el("flash"), "Empty order added to " + shortDate(iso) + ".");
       return;
